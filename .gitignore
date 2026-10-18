@@ -1,0 +1,27 @@
+# Vivado & XSIM Generated Files, Logs, and Simulation Directories
+xsim.dir/
+*.log
+*.jou
+*.pb
+*.wdb
+*.vcd
+*.str
+*.backup.jou
+*.backup.log
+xsim_script.tcl
+xsimSettings.ini
+Compile_Options.txt
+
+# Vivado Project Temporary & Cache Directories
+.Xil/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.gen/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
