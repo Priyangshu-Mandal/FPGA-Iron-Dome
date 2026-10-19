@@ -42,3 +42,29 @@ localparam  [ 2: 0] LB      = 3'b000,
 localparam  [ 2: 0] SB      = 3'b000,
                     SH      = 3'b001,
                     SW      = 3'b010;
+                    
+// FUNC3, INST[14:12], INST[6:0] = 7'b0110011, 7'b0010011
+localparam  [ 2: 0] ADD     = 3'b000,    // inst[30] == 0: ADD, inst[31] == 1: SUB
+                    SLL     = 3'b001,
+                    SLT     = 3'b010,
+                    SLTU    = 3'b011,
+                    XOR     = 3'b100,
+                    SR      = 3'b101,    // inst[30] == 0: SRL, inst[31] == 1: SRA
+                    OR      = 3'b110,
+                    AND     = 3'b111;
+
+// =============================================================================
+// RV32M Standard Extension (Multiplication & Division)
+// Shared Opcode: ARITHR (7'b0110011), distinguished by FUNCT7 == 7'b0000001
+// =============================================================================
+localparam  [ 6: 0] FUNCT7_M = 7'b0000001;
+
+// FUNC3, INST[14:12], INST[6:0] = 7'b0110011, INST[31:25] = 7'b0000001
+localparam  [ 2: 0] F3_MUL    = 3'b000,    // Signed low 32b product: rs1 * rs2
+                    F3_MULH   = 3'b001,    // Signed high 32b product: (signed)rs1 * (signed)rs2
+                    F3_MULHSU = 3'b010,    // Mixed high 32b product: (signed)rs1 * (unsigned)rs2
+                    F3_MULHU  = 3'b011,    // Unsigned high 32b product: (unsigned)rs1 * (unsigned)rs2
+                    F3_DIV    = 3'b100,    // Signed division: rs1 / rs2
+                    F3_DIVU   = 3'b101,    // Unsigned division: rs1 / rs2
+                    F3_REM    = 3'b110,    // Signed remainder: rs1 % rs2
+                    F3_REMU   = 3'b111;    // Unsigned remainder: rs1 % rs2
