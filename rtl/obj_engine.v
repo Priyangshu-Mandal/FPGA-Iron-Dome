@@ -64,3 +64,58 @@ module obj_engine (
   assign cooldown_active[4] = (cd4_timer != 17'd0);
   assign cooldown_active[5] = (cd5_timer != 17'd0);
   assign cooldown_any_active = |cooldown_active;
+// --- HIT DETECTION (Combinational for all 6 active interceptors) ---
+  wire signed [10:0] tpx  = thr_x[16:6],  tpy  = thr_y[16:6];
+  wire signed [11:0] dx0 = tpx - int0_x[16:6], dy0 = tpy - int0_y[16:6];
+  wire signed [11:0] dx1 = tpx - int1_x[16:6], dy1 = tpy - int1_y[16:6];
+  wire signed [11:0] dx2 = tpx - int2_x[16:6], dy2 = tpy - int2_y[16:6];
+  wire signed [11:0] dx3 = tpx - int3_x[16:6], dy3 = tpy - int3_y[16:6];
+  wire signed [11:0] dx4 = tpx - int4_x[16:6], dy4 = tpy - int4_y[16:6];
+  wire signed [11:0] dx5 = tpx - int5_x[16:6], dy5 = tpy - int5_y[16:6];
+
+  wire ov0 = int_alive[0] && (dx0 > -12'sd12 && dx0 < 12'sd12) && (dy0 > -12'sd12 && dy0 < 12'sd12);
+  wire ov1 = int_alive[1] && (dx1 > -12'sd12 && dx1 < 12'sd12) && (dy1 > -12'sd12 && dy1 < 12'sd12);
+  wire ov2 = int_alive[2] && (dx2 > -12'sd12 && dx2 < 12'sd12) && (dy2 > -12'sd12 && dy2 < 12'sd12);
+  wire ov3 = int_alive[3] && (dx3 > -12'sd12 && dx3 < 12'sd12) && (dy3 > -12'sd12 && dy3 < 12'sd12);
+  wire ov4 = int_alive[4] && (dx4 > -12'sd12 && dx4 < 12'sd12) && (dy4 > -12'sd12 && dy4 < 12'sd12);
+  wire ov5 = int_alive[5] && (dx5 > -12'sd12 && dx5 < 12'sd12) && (dy5 > -12'sd12 && dy5 < 12'sd12);
+  wire any_overlap = ov0 | ov1 | ov2 | ov3 | ov4 | ov5;
+
+  // --- DOME BREACH DETECTION (Width 460 px: 90 to 550, Height 220 px) ---
+  wire [10:0] u_dx = (tpx > 11'sd320) ? (tpx - 11'sd320) : (11'sd320 - tpx);
+  wire [10:0] u_dy = (tpy > 11'sd472) ? (tpy - 11'sd472) : (11'sd472 - tpy);
+  wire [12:0] term_x = u_dx * 13'd22;
+  wire [12:0] term_y = u_dy * 13'd23;
+  wire [25:0] ellipse_metric = (term_x * term_x) + (term_y * term_y);
+  wire dome_breach = thr_alive && (u_dy <= 11'd220) && (ellipse_metric <= 26'd25603600);
+
+  // --- 6 TURRETS SELF-DEFENSE SAFETY PERIMETERS (+-20 px per turret) ---
+  wire hit_t0 = (tpx >= 11'sd25  && tpx <= 11'sd65);
+  wire hit_t1 = (tpx >= 11'sd100 && tpx <= 11'sd140);
+  wire hit_t2 = (tpx >= 11'sd140 && tpx <= 11'sd180);
+  wire hit_t3 = (tpx >= 11'sd460 && tpx <= 11'sd500);
+  wire hit_t4 = (tpx >= 11'sd530 && tpx <= 11'sd570);
+  wire hit_t5 = (tpx >= 11'sd575 && tpx <= 11'sd615);
+  // --- NEXT POSITION CALCULATION ---
+  wire signed [16:0] thr_nx  = thr_x  + {thr_vx[15],  thr_vx};
+  wire signed [16:0] thr_ny  = thr_y  + {thr_vy[15],  thr_vy};
+
+  wire any_hit_turret = hit_t0 | hit_t1 | hit_t2 | hit_t3 | hit_t4 | hit_t5;
+  wire turret_breach  = thr_alive && any_hit_turret && (thr_ny[16:6] >= 11'sd456);
+  wire signed [16:0] int0_nx = int0_x + {int0_vx[15], int0_vx};
+  wire signed [16:0] int0_ny = int0_y + {int0_vy[15], int0_vy};
+  wire signed [16:0] int1_nx = int1_x + {int1_vx[15], int1_vx};
+  wire signed [16:0] int1_ny = int1_y + {int1_vy[15], int1_vy};
+  wire signed [16:0] int2_nx = int2_x + {int2_vx[15], int2_vx};
+  wire signed [16:0] int2_ny = int2_y + {int2_vy[15], int2_vy};
+  wire signed [16:0] int3_nx = int3_x + {int3_vx[15], int3_vx};
+  wire signed [16:0] int3_ny = int3_y + {int3_vy[15], int3_vy};
+  wire signed [16:0] int4_nx = int4_x + {int4_vx[15], int4_vx};
+  wire signed [16:0] int4_ny = int4_y + {int4_vy[15], int4_vy};
+  wire signed [16:0] int5_nx = int5_x + {int5_vx[15], int5_vx};
+  wire signed [16:0] int5_ny = int5_y + {int5_vy[15], int5_vy};
+
+  function offscreen;
+    input signed [10:0] px, py;
+    offscreen = (px < 11'sd0) || (px > 11'sd639) || (py < 11'sd0);
+  endfunction
