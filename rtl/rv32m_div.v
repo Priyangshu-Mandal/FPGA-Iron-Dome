@@ -16,6 +16,12 @@ module rv32m_div (
   reg [5:0]  cnt;             // 6-bit counter for 32 iterations
   reg        fin;
 
+  // Next-state logic for Restoring Division
+  wire [32:0] rem_sh = {rem, quo[31]};            // Shift left {rem, quo}
+  wire        ge     = (rem_sh >= {1'b0, dvs});   // Can we subtract the divisor?
+  wire [32:0] rem_nx = ge ? (rem_sh - {1'b0, dvs}) : rem_sh; // Subtract if >=
+  wire [31:0] quo_nx = {quo[30:0], ge};           // Shift in the new quotient bit
+
   always @(posedge clk) begin
     done <= 1'b0;
     if (rst) begin
@@ -29,6 +35,8 @@ module rv32m_div (
       end
     end else if (!fin) begin
       // CALC: Step through 32 iteration cycles
+      rem <= rem_nx[31:0];
+      quo <= quo_nx;
       cnt <= cnt + 6'd1;
       if (cnt == 6'd31) fin <= 1'b1;
     end else begin
