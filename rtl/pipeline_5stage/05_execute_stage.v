@@ -123,3 +123,43 @@ module execute_stage (
                     alu_out = alu_in_a & alu_in_b;
                 default:
                     alu_out = 32'd0;
+            endcase
+        end
+    end
+
+    // =========================================================================
+    // 3. Branch Condition Evaluation & Target Calculation
+    // =========================================================================
+    reg branch_cond;
+    always @(*) begin
+        case (alu_op_i)
+            BEQ:  branch_cond = (op_a_fwd == op_b_fwd);
+            BNE:  branch_cond = (op_a_fwd != op_b_fwd);
+            BLT:  branch_cond = (signed_a < signed_b);
+            BGE:  branch_cond = (signed_a >= signed_b);
+            BLTU: branch_cond = (op_a_fwd < op_b_fwd);
+            BGEU: branch_cond = (op_a_fwd >= op_b_fwd);
+            default: branch_cond = 1'b0;
+        endcase
+    end
+
+    assign branch_taken  = (branch_i && branch_cond) || jal_i || jalr_i;
+    assign branch_target = jalr_i ? ((op_a_fwd + imm_i) & ~32'd1) : (pc_i + imm_i);
+
+    // =========================================================================
+    // 4. RV32M Multiplier / Divider Accelerator Integration
+    // =========================================================================
+    wire is_mul = is_m_ext_i && (alu_op_i == F3_MUL || alu_op_i == F3_MULH || alu_op_i == F3_MULHSU || alu_op_i == F3_MULHU);
+    wire is_div = is_m_ext_i && (alu_op_i == F3_DIV || alu_op_i == F3_DIVU || alu_op_i == F3_REM    || alu_op_i == F3_REMU);
+
+    reg m_started;
+    always @(posedge clk or negedge reset_n) begin
+        if (!reset_n)
+            m_started <= 1'b0;
+        else if (mul_done || div_done)
+            m_started <= 1'b0;
+        else if (is_mul || is_div)
+            m_started <= 1'b1;
+        else
+            m_started <= 1'b0;
+    end
