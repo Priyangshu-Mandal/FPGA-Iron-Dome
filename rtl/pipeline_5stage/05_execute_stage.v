@@ -73,3 +73,53 @@ module execute_stage (
 
     // =========================================================================
     // 1. Operand Forwarding Muxes
+    // =========================================================================
+    wire [31:0] op_a_fwd = (fwd_sel_a == 2'b10) ? fwd_data_mem :
+                           (fwd_sel_a == 2'b01) ? fwd_data_wb  : rdata1_i;
+
+    wire [31:0] op_b_fwd = (fwd_sel_b == 2'b10) ? fwd_data_mem :
+                           (fwd_sel_b == 2'b01) ? fwd_data_wb  : rdata2_i;
+
+    assign store_data = op_b_fwd;
+
+    wire [31:0] alu_in_a = op_a_fwd;
+    wire [31:0] alu_in_b = immediate_sel_i ? imm_i : op_b_fwd;
+
+    // =========================================================================
+    // 2. Integer ALU
+    // =========================================================================
+    reg [31:0] alu_out;
+    wire signed [31:0] signed_a = alu_in_a;
+    wire signed [31:0] signed_b = alu_in_b;
+
+    always @(*) begin
+        if (mem_write_i || mem_to_reg_i) begin
+            alu_out = alu_in_a + alu_in_b; // Effective address calculation is always addition
+        end else begin
+            case (alu_op_i)
+                ADD: begin
+                    if (arithsubtype_i && !immediate_sel_i)
+                        alu_out = alu_in_a - alu_in_b; // SUB
+                    else
+                        alu_out = alu_in_a + alu_in_b; // ADD / ADDI
+                end
+                SLL:
+                    alu_out = alu_in_a << alu_in_b[4:0];
+                SLT:
+                    alu_out = (signed_a < signed_b) ? 32'd1 : 32'd0;
+                SLTU:
+                    alu_out = (alu_in_a < alu_in_b) ? 32'd1 : 32'd0;
+                XOR:
+                    alu_out = alu_in_a ^ alu_in_b;
+                SR: begin
+                    if (arithsubtype_i)
+                        alu_out = $signed(alu_in_a) >>> alu_in_b[4:0]; // SRA / SRAI
+                    else
+                        alu_out = alu_in_a >> alu_in_b[4:0];           // SRL / SRLI
+                end
+                OR:
+                    alu_out = alu_in_a | alu_in_b;
+                AND:
+                    alu_out = alu_in_a & alu_in_b;
+                default:
+                    alu_out = 32'd0;
