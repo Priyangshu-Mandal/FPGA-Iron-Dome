@@ -14,3 +14,13 @@ module lfsr32 (
 );
   // Feedback taps at 32, 22, 2, 1 (1-indexed)
   wire fb = q[31] ^ q[21] ^ q[1] ^ q[0];
+   
+  always @(posedge clk) begin
+    if (rst)       
+      q <= 32'hACE1_2025; // Default non-zero seed on reset
+    else if (load) 
+      q <= (seed == 32'd0) ? 32'd1 : seed; // Prevent all-zero lock-up state
+    else if (en)   
+      q <= {q[30:0], fb}; // Shift left by 1, append feedback bit
+  end
+endmodule
