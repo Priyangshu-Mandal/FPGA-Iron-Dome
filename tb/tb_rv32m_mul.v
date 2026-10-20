@@ -29,7 +29,10 @@ module tb_rv32m_mul;
   integer test_count = 0;
   integer latency_cycles = 0;
   integer stream_i;
+  integer random_i;
+  integer random_seed;
   localparam integer STREAM_LEN = 60;
+  localparam integer RANDOM_TEST_COUNT = 75;
 
   // Synchronous test task: drives on negedge to provide clean setup/hold margin
   task run_test;
@@ -67,6 +70,62 @@ module tb_rv32m_mul;
     end
   endtask
 
+
+  // Reference model for the four RV32M multiplication operations.
+  // MUL returns the low word; MULH/MULHSU/MULHU return the high word.
+  function [31:0] reference_result;
+    input [2:0]  op_f3;
+    input [31:0] op_a;
+    input [31:0] op_b;
+    reg signed [63:0] signed_a;
+    reg signed [63:0] signed_b;
+    reg signed [63:0] signed_product;
+    reg        [63:0] unsigned_product;
+    begin
+      case (op_f3)
+        3'b000: begin
+          unsigned_product = {32'b0, op_a} * {32'b0, op_b};
+          reference_result = unsigned_product[31:0];
+        end
+        3'b001: begin
+          signed_a = $signed({{32{op_a[31]}}, op_a});
+          signed_b = $signed({{32{op_b[31]}}, op_b});
+          signed_product = signed_a * signed_b;
+          reference_result = signed_product[63:32];
+        end
+        3'b010: begin
+          signed_a = $signed({{32{op_a[31]}}, op_a});
+          signed_b = $signed({32'b0, op_b});
+          signed_product = signed_a * signed_b;
+          reference_result = signed_product[63:32];
+        end
+        3'b011: begin
+          unsigned_product = {32'b0, op_a} * {32'b0, op_b};
+          reference_result = unsigned_product[63:32];
+        end
+        default: reference_result = 32'hxxxxxxxx;
+      endcase
+    end
+  endfunction
+
+  // Seeded randomized testing. The operation rotates through MUL, MULH,
+  // MULHSU and MULHU so every operation is exercised by randomized operands.
+  task run_random_test;
+    input integer random_index;
+    reg [2:0]  random_f3;
+    reg [31:0] random_a;
+    reg [31:0] random_b;
+    reg [31:0] expected_random_result;
+    begin
+      random_a = $random(random_seed);
+      random_b = $random(random_seed);
+      random_f3 = random_index % 4;
+      expected_random_result = reference_result(random_f3, random_a, random_b);
+      run_test(random_f3, random_a, random_b, expected_random_result,
+               "Randomized arithmetic");
+    end
+  endtask
+
   // Check one result from the back-to-back stream. Stream operands are
   // a=(index+1), b=(index+2), using MUL (low 32 bits).
   task check_stream_result;
@@ -92,6 +151,7 @@ module tb_rv32m_mul;
     f3    = 3'b000;
     a     = 32'b0;
     b     = 32'b0;
+    random_seed = 32'h13579BDF;
 
     // NORMAL MODE FIRST: isolated requests, waiting for each result.
     // This produces the conventional low-utilization waveform in the first half.
@@ -99,7 +159,7 @@ module tb_rv32m_mul;
 
     $display("================================================================================");
     $display("  RV32M Multiplier Verification (100 MHz clock, 10 ns period)");
-    $display("  First: isolated operations | Second: sustained pipelined stream");
+    $display("  First: directed and randomized operations | Second: sustained pipelined stream");
     $display("================================================================================");
     $display("--------------------------------------------------------------------------------");
     $display("  PHASE 1: Normal single-operation tests");
@@ -113,16 +173,33 @@ module tb_rv32m_mul;
     run_test(3'b000, 32'h12345678, 32'h00000002, 32'h2468ACF0, "MUL (large values)");
 
     // 2. MULH (f3 = 3'b001, signed * signed upper 32 bits)
+    run_test(3'b001, 32'h7FFFFFFF, 32'h7FFFFFFF, 32'h3FFFFFFF, "MULH (MAX_INT * MAX_INT)");
+    run_test(3'b001, 32'hFFFFFFFF, 32'hFFFFFFFF, 32'h00000000, "MULH (-1 * -1 = +1)");
     run_test(3'b001, -32'd2, 32'd10, 32'hFFFFFFFF, "MULH (-2 * 10 = -20 upper)");
     run_test(3'b001, 32'h00010000, 32'h00020000, 32'h00000002, "MULH (positive upper)");
+    run_test(3'b001, 32'h80000000, 32'h80000000, 32'h40000000, "MULH (MIN_INT * MIN_INT)");
 
     // 3. MULHSU (f3 = 3'b010, signed * unsigned upper 32 bits)
+    run_test(3'b010, -32'd1, 32'd1, 32'hFFFFFFFF, "MULHSU (-1 * 1 unsigned)");
+    run_test(3'b010, -32'd1, 32'hFFFFFFFF, 32'hFFFFFFFF, "MULHSU (-1 * MAX_UINT)");
     run_test(3'b010, 32'd100, 32'd200, 32'h00000000, "MULHSU (+100 * +200)");
     run_test(3'b010, -32'd65536, 32'd131072, 32'hFFFFFFFE, "MULHSU (negative upper)");
 
     // 4. MULHU (f3 = 3'b011, unsigned * unsigned upper 32 bits)
+    run_test(3'b011, 32'hFFFFFFFF, 32'hFFFFFFFF, 32'hFFFFFFFE, "MULHU (MAX_UINT * MAX_UINT)");
+    run_test(3'b011, 32'h80000000, 32'h80000000, 32'h40000000, "MULHU (2^31 * 2^31)");
     run_test(3'b011, 32'd1000, 32'd2000, 32'h00000000, "MULHU (small unsigned)");
     run_test(3'b011, 32'h00010000, 32'h00020000, 32'h00000002, "MULHU (upper product)");
+
+
+    // RANDOMIZED MODE: exercise all four operations with 75 seeded operand pairs.
+    $display("--------------------------------------------------------------------------------");
+    $display("  RANDOMIZED ARITHMETIC TESTS (%0d cases)", RANDOM_TEST_COUNT);
+    $display("--------------------------------------------------------------------------------");
+
+    for (random_i = 0; random_i < RANDOM_TEST_COUNT; random_i = random_i + 1) begin
+      run_random_test(random_i);
+    end
 
     // PIPELINED MODE SECOND: keep start asserted and provide one new request
     // every clock cycle for 60 cycles. This makes the second half of the
