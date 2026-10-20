@@ -140,3 +140,4 @@ module decode_stage (
                     regs[rs2_addr];
 
 endmodule
+//
