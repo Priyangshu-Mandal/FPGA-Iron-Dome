@@ -10,11 +10,15 @@ module rv32m_mul (
   reg signed [32:0] ar, br;
   reg signed [65:0] p;
   reg h0, h1, v0, v1;
+  // Determine if operands should be treated as signed based on funct3
+  wire a_sgn = ~(f3[1] & f3[0]);      // a is signed for MUL, MULH, MULHSU
+  wire b_sgn = ~f3[1];                // b is signed for MUL, MULH
+
 
   always @(posedge clk) begin
     // Stage 0: Latch inputs
-    ar <= $signed({1'b0, a});
-    br <= $signed({1'b0, b});
+    ar <= $signed({a_sgn & a[31], a});
+    br <= $signed({b_sgn & b[31], b});
     h0 <= (f3[1:0] != 2'b00);
     v0 <= start;
 
