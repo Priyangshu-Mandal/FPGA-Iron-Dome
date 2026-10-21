@@ -70,4 +70,24 @@ module hazard_unit (
             fwd_sel_b = 2'b00; // Use register file value
     end
 
+    // In rtl/pipeline_5stage/10_hazard_unit.v, REPLACE the initial default control signals at the bottom with:
+    // =========================================================================
+    // 2. Load-Use Data Hazard Detection
+    // =========================================================================
+    // If instruction in EX is a LOAD and either source register of instruction
+    // currently in ID matches destination rd, insert a 1-cycle stall bubble.
+    wire load_use_hazard = ex_mem_to_reg && (ex_rd_addr != 5'd0) &&
+                          ((id_uses_rs1 && (ex_rd_addr == id_rs1_addr)) ||
+                           (id_uses_rs2 && (ex_rd_addr == id_rs2_addr)));
+
+    // Freeze PC and IF/ID on load-use hazard; inject bubble into ID/EX
+    assign stall_pc      = load_use_hazard;
+    assign stall_if_id   = load_use_hazard;
+    assign flush_if_id   = 1'b0;
+    assign stall_id_ex   = 1'b0;
+    assign flush_id_ex   = load_use_hazard;
+    assign stall_ex_mem  = 1'b0;
+    assign flush_ex_mem  = 1'b0;
+    assign stall_mem_wb  = 1'b0;
+
 endmodule
