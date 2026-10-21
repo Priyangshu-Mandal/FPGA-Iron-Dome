@@ -70,6 +70,13 @@ module hazard_unit (
             fwd_sel_b = 2'b00; // Use register file value
     end
 
+    // =========================================================================
+    // 1b. Store Data Forwarding Verification
+    // Store instructions (SW/SH/SB) use op_b_fwd in execute stage for store_data.
+    // Confirm WB-to-EX forwarding is active for rs2 during stores:
+    // =========================================================================
+    wire store_data_fwd_wb = wb_reg_write && (wb_rd_addr != 5'd0) && (wb_rd_addr == ex_rs2_addr);
+
     // In rtl/pipeline_5stage/10_hazard_unit.v, REPLACE the initial default control signals at the bottom with:
     // =========================================================================
     // 2. Load-Use Data Hazard Detection
