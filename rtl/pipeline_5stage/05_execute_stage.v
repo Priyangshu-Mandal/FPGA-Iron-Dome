@@ -174,8 +174,13 @@ module execute_stage (
     assign div_a     = op_a_fwd;
     assign div_b     = op_b_fwd;
 
-    // Freeze pipeline while multiplier (3 cycles) or divider (33 cycles) is computing
-    assign ex_stall  = (is_mul && !mul_done) || (is_div && !div_done);
+    // Multi-Cycle Execution Synchronization (Fix: 3-cycle DSP latency):
+    // Holds start strobe active only during cycle 0 (m_started == 0).
+    // Asserts ex_stall until 3-cycle DSP multiplier or 33-cycle divider finishes.
+    // -------------------------------------------------------------------------
+    wire mul_busy       = is_mul && !mul_done;
+    wire div_busy_stall = is_div && !div_done;
+    assign ex_stall = mul_busy || div_busy_stall;
 
     // =========================================================================
     // 5. Result Selection Multiplexer
