@@ -392,6 +392,12 @@ module pipeline_5stage #(
     // =========================================================================
     // 10. Hazard Detection & Forwarding Unit
     // =========================================================================
+    // Instruction Register Usage Hazard Interlock Mapping:
+    // - id_uses_rs1: High for all instructions reading rs1 (suppressed for LUI, AUIPC, JAL)
+    // - id_uses_rs2: High for R-type, STORE, and BRANCH instructions
+    // Suppressing unused source register comparators prevents spurious load-use stalls
+    // during M-extension accelerator operations and immediate arithmetic.
+    // =========================================================================
     hazard_unit u_hazard (
         .id_rs1_addr  (id_rs1_addr),
         .id_rs2_addr  (id_rs2_addr),
