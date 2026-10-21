@@ -119,3 +119,67 @@ module obj_engine (
     input signed [10:0] px, py;
     offscreen = (px < 11'sd0) || (px > 11'sd639) || (py < 11'sd0);
   endfunction
+  
+  // --- ATTACKER TACTICAL THREAT GENERATOR (Aggressive Attacks on [90, 550]) ---
+  reg [9:0]         spawn_px;
+  reg signed [15:0] gen_vx;
+  wire signed [15:0] gen_vy = 16'sd180 + {8'd0, lfsr[28:21]};
+
+  always @* begin
+    case (lfsr[31:28])
+      4'h0, 4'h1, 4'h2, 4'h3: begin
+        spawn_px = 10'd240 + {2'b0, lfsr[6:0]} + {5'd0, lfsr[11:8]};
+        gen_vx   = {{7{lfsr[18]}}, lfsr[18:11], 1'b0};
+      end
+      4'h4, 4'h5, 4'h6, 4'h7: begin
+        spawn_px = 10'd120 + {2'b0, lfsr[6:0]};
+        gen_vx   = 16'sd48 + {8'd0, lfsr[17:11]};
+      end
+      4'h8, 4'h9, 4'hA, 4'hB: begin
+        spawn_px = 10'd390 + {2'b0, lfsr[6:0]};
+        gen_vx   = -16'sd48 - {8'd0, lfsr[17:11]};
+      end
+      4'hC: begin
+        spawn_px = 10'd105 + {5'd0, lfsr[4:0]};
+        gen_vx   = {{10{lfsr[17]}}, lfsr[17:12]};
+      end
+      4'hD: begin
+        spawn_px = 10'd505 + {5'd0, lfsr[4:0]};
+        gen_vx   = {{10{lfsr[17]}}, lfsr[17:12]};
+      end
+      4'hE: begin
+        spawn_px = 10'd30 + {5'd0, lfsr[4:0]};
+        gen_vx   = -16'sd128;
+      end
+      default: begin
+        spawn_px = 10'd560 + {5'd0, lfsr[4:0]};
+        gen_vx   = 16'sd128;
+      end
+    endcase
+  end
+
+  always @(posedge clk) begin
+    if (rst) begin
+      thr_alive <= 1'b0; int_alive <= 6'b0;
+      hit <= 1'b0; miss <= 1'b0;
+      score <= 16'd0; frame_cnt <= 16'd0;
+      cd0_timer <= 17'd0; cd1_timer <= 17'd0; cd2_timer <= 17'd0;
+      cd3_timer <= 17'd0; cd4_timer <= 17'd0; cd5_timer <= 17'd0;
+      total_count <= 16'd0; ignored_count <= 16'd0; miss_count <= 16'd0;
+      thr_x <= 17'sd0; thr_y <= 17'sd0; thr_vx <= 16'sd0; thr_vy <= 16'sd0;
+      int0_x <= 17'sd0; int0_y <= 17'sd0; int0_vx <= 16'sd0; int0_vy <= 16'sd0;
+      int1_x <= 17'sd0; int1_y <= 17'sd0; int1_vx <= 16'sd0; int1_vy <= 16'sd0;
+      int2_x <= 17'sd0; int2_y <= 17'sd0; int2_vx <= 16'sd0; int2_vy <= 16'sd0;
+      int3_x <= 17'sd0; int3_y <= 17'sd0; int3_vx <= 16'sd0; int3_vy <= 16'sd0;
+      int4_x <= 17'sd0; int4_y <= 17'sd0; int4_vx <= 16'sd0; int4_vy <= 16'sd0;
+      int5_x <= 17'sd0; int5_y <= 17'sd0; int5_vx <= 16'sd0; int5_vy <= 16'sd0;
+    end else begin
+      if (ack) begin hit <= 1'b0; miss <= 1'b0; end
+      
+      // Cooldown timers decrement independently per turret
+      if (cd0_timer != 17'd0) cd0_timer <= cd0_timer - 17'd1;
+      if (cd1_timer != 17'd0) cd1_timer <= cd1_timer - 17'd1;
+      if (cd2_timer != 17'd0) cd2_timer <= cd2_timer - 17'd1;
+      if (cd3_timer != 17'd0) cd3_timer <= cd3_timer - 17'd1;
+      if (cd4_timer != 17'd0) cd4_timer <= cd4_timer - 17'd1;
+      if (cd5_timer != 17'd0) cd5_timer <= cd5_timer - 17'd1;
