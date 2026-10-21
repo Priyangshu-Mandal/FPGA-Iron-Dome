@@ -90,8 +90,10 @@ module hazard_unit (
     // Freeze PC and IF/ID on load-use hazard; inject bubble into ID/EX
     assign stall_pc      = load_use_hazard;
     assign stall_if_id   = load_use_hazard;
-    assign flush_if_id   = 1'b0;
-    assign stall_id_ex   = 1'b0;
+    // In rtl/pipeline_5stage/10_hazard_unit.v, UPDATE the flush assignments in Section 2:
+    // Flush IF/ID on branch taken; flush ID/EX on load-use hazard or branch taken
+    assign flush_if_id   = branch_taken;
+    assign flush_id_ex   = load_use_hazard || branch_taken;
     assign flush_id_ex   = load_use_hazard;
     assign stall_ex_mem  = 1'b0;
     assign flush_ex_mem  = 1'b0;
