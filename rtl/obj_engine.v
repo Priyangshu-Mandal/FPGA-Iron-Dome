@@ -249,3 +249,42 @@ module obj_engine (
           end
         end
       end
+       // Launch control per turret: checks SW enable, in-flight state, and cooldown
+      if (launch) begin
+        case (turret_sel)
+          3'd0: if (sw[0] && !int_alive[0] && !cooldown_active[0]) begin
+                  int_alive[0] <= 1'b1; int0_x <= POS_T0_X; int0_y <= POS_BASE_Y;
+                  int0_vx <= (cmd_vx > 16'sd384) ? 16'sd384 : (cmd_vx < -16'sd384) ? -16'sd384 : cmd_vx;
+                  int0_vy <= cmd_vy; cd0_timer <= `TURRET_COOLDOWN_CYCLES;
+                end
+          3'd1: if (sw[1] && !int_alive[1] && !cooldown_active[1]) begin
+                  int_alive[1] <= 1'b1; int1_x <= POS_T1_X; int1_y <= POS_BASE_Y;
+                  int1_vx <= (cmd_vx > 16'sd384) ? 16'sd384 : (cmd_vx < -16'sd384) ? -16'sd384 : cmd_vx;
+                  int1_vy <= cmd_vy; cd1_timer <= `TURRET_COOLDOWN_CYCLES;
+                end
+          3'd2: if (sw[2] && !int_alive[2] && !cooldown_active[2]) begin
+                  int_alive[2] <= 1'b1; int2_x <= POS_T2_X; int2_y <= POS_BASE_Y;
+                  int2_vx <= (cmd_vx > 16'sd384) ? 16'sd384 : (cmd_vx < -16'sd384) ? -16'sd384 : cmd_vx;
+                  int2_vy <= cmd_vy; cd2_timer <= `TURRET_COOLDOWN_CYCLES;
+                end
+          3'd3: if (sw[3] && !int_alive[3] && !cooldown_active[3]) begin
+                  int_alive[3] <= 1'b1; int3_x <= POS_T3_X; int3_y <= POS_BASE_Y;
+                  int3_vx <= (cmd_vx > 16'sd384) ? 16'sd384 : (cmd_vx < -16'sd384) ? -16'sd384 : cmd_vx;
+                  int3_vy <= cmd_vy; cd3_timer <= `TURRET_COOLDOWN_CYCLES;
+                end
+          3'd4: if (sw[4] && !int_alive[4] && !cooldown_active[4]) begin
+                  int_alive[4] <= 1'b1; int4_x <= POS_T4_X; int4_y <= POS_BASE_Y;
+                  int4_vx <= (cmd_vx > 16'sd384) ? 16'sd384 : (cmd_vx < -16'sd384) ? -16'sd384 : cmd_vx;
+                  int4_vy <= cmd_vy; cd4_timer <= `TURRET_COOLDOWN_CYCLES;
+                end
+          3'd5: if (sw[5] && !int_alive[5] && !cooldown_active[5]) begin
+                  int_alive[5] <= 1'b1; int5_x <= POS_T5_X; int5_y <= POS_BASE_Y;
+                  int5_vx <= (cmd_vx > 16'sd384) ? 16'sd384 : (cmd_vx < -16'sd384) ? -16'sd384 : cmd_vx;
+                  int5_vy <= cmd_vy; cd5_timer <= `TURRET_COOLDOWN_CYCLES;
+                end
+          default: ;
+        endcase
+      end
+    end
+  end
+endmodule
