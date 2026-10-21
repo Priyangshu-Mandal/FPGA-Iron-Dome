@@ -183,3 +183,69 @@ module obj_engine (
       if (cd3_timer != 17'd0) cd3_timer <= cd3_timer - 17'd1;
       if (cd4_timer != 17'd0) cd4_timer <= cd4_timer - 17'd1;
       if (cd5_timer != 17'd0) cd5_timer <= cd5_timer - 17'd1;
+
+      // Physics update only happens once per frame (60 Hz)
+      if (frame_tick) begin
+        frame_cnt <= frame_cnt + 16'd1;
+        
+        // Handle Collisions First
+        if (thr_alive && any_overlap) begin
+          hit <= 1'b1; score <= score + 16'd1;
+          thr_alive <= 1'b0;
+          if (ov0) int_alive[0] <= 1'b0;
+          if (ov1) int_alive[1] <= 1'b0;
+          if (ov2) int_alive[2] <= 1'b0;
+          if (ov3) int_alive[3] <= 1'b0;
+          if (ov4) int_alive[4] <= 1'b0;
+          if (ov5) int_alive[5] <= 1'b0;
+        end else begin
+          
+          // Process Threat State
+          if (!thr_alive) begin
+            thr_x       <= {1'b0, spawn_px, 6'd0};
+            thr_y       <= 17'sd0;
+            thr_vx      <= gen_vx;
+            thr_vy      <= gen_vy;
+            thr_alive   <= 1'b1;
+            total_count <= total_count + 16'd1;
+          end else if (dome_breach || turret_breach) begin
+            thr_alive  <= 1'b0; 
+            miss       <= 1'b1;
+            miss_count <= miss_count + 16'd1;      
+          end else if (offscreen(thr_nx[16:6], thr_ny[16:6]) || thr_ny[16:6] >= 11'sd472) begin
+            thr_alive     <= 1'b0; 
+            miss          <= 1'b0;      
+            ignored_count <= ignored_count + 16'd1;
+          end else begin
+            thr_x  <= thr_nx;
+            thr_y  <= thr_ny;
+            thr_vy <= thr_vy + GRAVITY;
+          end
+          
+          // Process Interceptors with Gravity
+          if (int_alive[0]) begin
+            if (offscreen(int0_nx[16:6], int0_ny[16:6]) || int0_ny[16:6] >= 11'sd472) int_alive[0] <= 1'b0;
+            else begin int0_x <= int0_nx; int0_y <= int0_ny; int0_vy <= int0_vy + GRAVITY; end
+          end
+          if (int_alive[1]) begin
+            if (offscreen(int1_nx[16:6], int1_ny[16:6]) || int1_ny[16:6] >= 11'sd472) int_alive[1] <= 1'b0;
+            else begin int1_x <= int1_nx; int1_y <= int1_ny; int1_vy <= int1_vy + GRAVITY; end
+          end
+          if (int_alive[2]) begin
+            if (offscreen(int2_nx[16:6], int2_ny[16:6]) || int2_ny[16:6] >= 11'sd472) int_alive[2] <= 1'b0;
+            else begin int2_x <= int2_nx; int2_y <= int2_ny; int2_vy <= int2_vy + GRAVITY; end
+          end
+          if (int_alive[3]) begin
+            if (offscreen(int3_nx[16:6], int3_ny[16:6]) || int3_ny[16:6] >= 11'sd472) int_alive[3] <= 1'b0;
+            else begin int3_x <= int3_nx; int3_y <= int3_ny; int3_vy <= int3_vy + GRAVITY; end
+          end
+          if (int_alive[4]) begin
+            if (offscreen(int4_nx[16:6], int4_ny[16:6]) || int4_ny[16:6] >= 11'sd472) int_alive[4] <= 1'b0;
+            else begin int4_x <= int4_nx; int4_y <= int4_ny; int4_vy <= int4_vy + GRAVITY; end
+          end
+          if (int_alive[5]) begin
+            if (offscreen(int5_nx[16:6], int5_ny[16:6]) || int5_ny[16:6] >= 11'sd472) int_alive[5] <= 1'b0;
+            else begin int5_x <= int5_nx; int5_y <= int5_ny; int5_vy <= int5_vy + GRAVITY; end
+          end
+        end
+      end
