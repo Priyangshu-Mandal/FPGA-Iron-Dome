@@ -8,7 +8,8 @@ module rv32m_mul (
   output reg [31:0] result
 );
   reg signed [32:0] ar, br;
-  reg signed [65:0] p;
+  // The actual 66-bit product. Tell Vivado explicitly to use DSP slices.
+  (* use_dsp = "yes" *) reg signed [65:0] p;
   reg h0, h1, v0, v1;
   // Determine if operands should be treated as signed based on funct3
   wire a_sgn = ~(f3[1] & f3[0]);      // a is signed for MUL, MULH, MULHSU
