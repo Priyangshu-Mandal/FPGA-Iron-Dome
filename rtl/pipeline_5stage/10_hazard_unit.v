@@ -86,17 +86,32 @@ module hazard_unit (
     wire load_use_hazard = ex_mem_to_reg && (ex_rd_addr != 5'd0) &&
                           ((id_uses_rs1 && (ex_rd_addr == id_rs1_addr)) ||
                            (id_uses_rs2 && (ex_rd_addr == id_rs2_addr)));
+    
+    // =========================================================================
+    // 3. Pipeline Stall and Flush Coordination
+    // =========================================================================
+    wire total_stall = ext_stall || ex_stall;
 
-    // Freeze PC and IF/ID on load-use hazard; inject bubble into ID/EX
-    assign stall_pc      = load_use_hazard;
-    assign stall_if_id   = load_use_hazard;
-    // In rtl/pipeline_5stage/10_hazard_unit.v, UPDATE the flush assignments in Section 2:
-    // Flush IF/ID on branch taken; flush ID/EX on load-use hazard or branch taken
-    assign flush_if_id   = branch_taken;
-    assign flush_id_ex   = load_use_hazard || branch_taken;
-    assign flush_id_ex   = load_use_hazard;
-    assign stall_ex_mem  = 1'b0;
-    assign flush_ex_mem  = 1'b0;
-    assign stall_mem_wb  = 1'b0;
+    // Freeze PC when load-use hazard or multi-cycle accelerator is busy
+    assign stall_pc      = load_use_hazard || total_stall;
+
+    // Freeze IF/ID latch when load-use hazard or multi-cycle accelerator is busy
+    assign stall_if_id   = load_use_hazard || total_stall;
+
+    // Flush IF/ID on branch/jump taken (unless currently frozen by multi-cycle stall)
+    assign flush_if_id   = branch_taken && !total_stall;
+
+    // Freeze ID/EX during multi-cycle accelerator execution
+    assign stall_id_ex   = total_stall;
+
+    // Flush ID/EX when inserting bubble for load-use hazard or branch misprediction
+    assign flush_id_ex   = (load_use_hazard || branch_taken) && !total_stall;
+
+    // Multi-cycle stall injects NOP bubble into EX/MEM to drain MEM/WB cleanly.
+    // External bus stall holds later stages.
+    assign stall_ex_mem  = ext_stall;
+    assign flush_ex_mem  = ex_stall && !ext_stall;
+
+    assign stall_mem_wb  = ext_stall;
 
 endmodule
