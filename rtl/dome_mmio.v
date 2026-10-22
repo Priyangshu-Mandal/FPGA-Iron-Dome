@@ -80,3 +80,24 @@ module dome_mmio (
     end
   end
 
+  // --- READ LOGIC (Combinational) ---
+  always @* begin
+    case (addr[7:2])
+      6'd1:    rdata = {9'd0, sw, cooldown_active, int_alive, cooldown_any_active, miss, hit, int_any_alive, thr_alive}; // Address 0x04
+      6'd2:    rdata = {{15{thr_x[16]}}, thr_x};                 // Address 0x08 (Sign extend)
+      6'd3:    rdata = {{15{thr_y[16]}}, thr_y};                 // Address 0x0C
+      6'd4:    rdata = {{16{thr_vx[15]}}, thr_vx};               // Address 0x10
+      6'd5:    rdata = {{16{thr_vy[15]}}, thr_vy};               // Address 0x14
+      6'd6:    rdata = {{16{cmd_vx[15]}}, cmd_vx};               // Address 0x18
+      6'd7:    rdata = {{16{cmd_vy[15]}}, cmd_vy};               // Address 0x1C
+      6'd8:    rdata = {16'd0, frame_cnt};                       // Address 0x20
+      6'd9:    rdata = seed;                                     // Address 0x24
+      6'd10:   rdata = {16'd0, score};                           // Address 0x28
+      6'd11:   rdata = {31'd0, uart_busy};                       // Address 0x2C (bit 0 = busy)
+      6'd12:   rdata = {16'd0, total_count};                     // Address 0x30
+      6'd13:   rdata = {16'd0, ignored_count};                   // Address 0x34
+      6'd14:   rdata = {26'd0, sw};                              // Address 0x38 (Switch register)
+      default: rdata = 32'd0;
+    endcase
+  end
+endmodule
