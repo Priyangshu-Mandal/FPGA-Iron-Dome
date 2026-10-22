@@ -88,3 +88,22 @@ module tb_rv32im_top_system;
     $display("MMIO Seed Loaded   : exp=10,  got=%0d", uut.u_mmio.seed);
     $display("x9 (MMIO Status)   : got=0x%08h", uut.pipe_u.u_core_5stage.u_decode.regs[9]);
     $display("VGA Timing Sync    : hs=%0b, vs=%0b", vga_hs, vga_vs);
+    $display("================================================================================");
+
+    if (uut.pipe_u.u_core_5stage.u_decode.regs[1] == 10  &&
+        uut.pipe_u.u_core_5stage.u_decode.regs[2] == 20  &&
+        uut.pipe_u.u_core_5stage.u_decode.regs[3] == 200 &&
+        uut.pipe_u.u_core_5stage.u_decode.regs[4] == 210 &&
+        uut.pipe_u.u_core_5stage.u_decode.regs[5] == 21  &&
+        uut.pipe_u.u_core_5stage.u_decode.regs[6] == 21  &&
+        uut.pipe_u.u_core_5stage.u_decode.regs[7] == 22  &&
+        uut.u_mmio.seed == 10) begin
+      $display(">>> ALL TOP-LEVEL PROCESSOR & HARDWARE SUBSYSTEM CHECKS PASSED <<<");
+    end else begin
+      $display(">>> VERIFICATION FAILED: ARCHITECTURAL STATE MISMATCH <<<");
+    end
+
+    $finish;
+  end
+
+endmodule
