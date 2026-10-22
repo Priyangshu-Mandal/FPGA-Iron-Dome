@@ -46,6 +46,10 @@ module obj_engine (
   localparam signed [16:0] POS_BASE_Y = `TURRET_Y_FP;
   localparam signed [15:0] GRAVITY   = `BALLISTIC_GRAVITY;
 
+  // Multi-threat trajectory coordinate scaling and launch pacing parameters:
+  localparam MAX_THREAT_FLIGHT_TIME = 16'd600; // Cap threat flight envelope (10 seconds @ 60Hz)
+  wire [15:0] threat_altitude = thr_y[16:6];   // Integer altitude for proximity evaluation
+
   reg signed [15:0] int0_vx, int0_vy;
   reg signed [15:0] int1_vx, int1_vy;
   reg signed [15:0] int2_vx, int2_vy;
