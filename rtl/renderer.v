@@ -62,3 +62,32 @@ module renderer (
   wire in_t3 = (px >= 12'sd472 && px <= 12'sd488) && (py >= 12'sd456 && py <= 12'sd472);
   wire in_t4 = (px >= 12'sd512 && px <= 12'sd528) && (py >= 12'sd456 && py <= 12'sd472);
   wire in_t5 = (px >= 12'sd587 && px <= 12'sd603) && (py >= 12'sd456 && py <= 12'sd472);
+  
+  wire in_turret_active   = (in_t0 && sw[0]) | (in_t1 && sw[1]) | (in_t2 && sw[2]) |
+                            (in_t3 && sw[3]) | (in_t4 && sw[4]) | (in_t5 && sw[5]);
+  wire in_turret_disabled = (in_t0 && !sw[0]) | (in_t1 && !sw[1]) | (in_t2 && !sw[2]) |
+                            (in_t3 && !sw[3]) | (in_t4 && !sw[4]) | (in_t5 && !sw[5]);
+
+  // Ground floor
+  wire in_gnd  = (vc >= 10'd472);
+
+  // Dome & City
+  wire [11:0] u_dx = (px > 12'sd320) ? (px - 12'sd320) : (12'sd320 - px);
+  wire [11:0] u_dy = (py > 12'sd472) ? (py - 12'sd472) : (12'sd472 - py);
+  wire [12:0] r_term_x = u_dx * 13'd22;
+  wire [12:0] r_term_y = u_dy * 13'd23;
+  wire [25:0] ellipse_metric = (r_term_x * r_term_x) + (r_term_y * r_term_y);
+  wire in_dome = (u_dy <= 12'd220) && (ellipse_metric <= 26'd25603600);
+  wire in_city = (u_dx < 12'd36) && (py > 12'sd440) && (py <= 12'sd472);
+
+  always @* begin
+    if      (in_thr)              color = 12'hF22; // Red Threat
+    else if (in_int)              color = 12'h2FF; // Cyan Interceptor
+    else if (in_turret_active)    color = 12'hFE2; // Amber Active Turret
+    else if (in_turret_disabled)  color = 12'h444; // Dim Gray Offline Turret
+    else if (in_city)             color = 12'h677; // Grey City Buildings
+    else if (in_gnd)              color = 12'h2A2; // Green Ground Floor
+    else if (in_dome)             color = 12'h124; // Faint Blue Energy Dome Shield
+    else                          color = 12'h012; // Dark Sky Background
+  end
+endmodule
