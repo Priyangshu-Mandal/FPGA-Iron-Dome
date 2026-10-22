@@ -152,6 +152,11 @@ module execute_stage (
     wire is_mul = is_m_ext_i && (alu_op_i == F3_MUL || alu_op_i == F3_MULH || alu_op_i == F3_MULHSU || alu_op_i == F3_MULHU);
     wire is_div = is_m_ext_i && (alu_op_i == F3_DIV || alu_op_i == F3_DIVU || alu_op_i == F3_REM    || alu_op_i == F3_REMU);
 
+    // Pipelined DSP48E1 latency is 3 cycles for full 32x32 signed/unsigned product.
+    // For small immediate constants and shift-add bypass candidates, future revisions
+    // can evaluate early-out bypass in decode to save cycles on simple loops.
+    wire is_power_of_two_b = (op_b_fwd != 32'd0) && ((op_b_fwd & (op_b_fwd - 32'd1)) == 32'd0);
+
     reg m_started;
     always @(posedge clk or negedge reset_n) begin
         if (!reset_n)
