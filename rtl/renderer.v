@@ -33,6 +33,10 @@ module renderer (
   wire signed [11:0] tdy  = py - {thr_y[16],  thr_y[16:6]};
   wire in_thr = thr_alive && (tdx > -12'sd8) && (tdx < 12'sd8) && (tdy > -12'sd8) && (tdy < 12'sd8);
 
+  // Enhanced delta-shaped missile heads and aiming reticle geometry:
+  wire signed [11:0] abs_tdx = (tdx < 0) ? -tdx : tdx;
+  wire in_delta_head = (tdy <= 0) && (abs_tdx <= (12'sd8 + (tdy >>> 1)));
+
    // 6 Interceptors bounding boxes
   wire signed [11:0] i0dx = px - {int0_x[16], int0_x[16:6]};
   wire signed [11:0] i0dy = py - {int0_y[16], int0_y[16:6]};
