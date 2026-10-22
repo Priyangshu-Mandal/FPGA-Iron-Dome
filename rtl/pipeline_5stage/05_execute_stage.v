@@ -163,3 +163,43 @@ module execute_stage (
         else
             m_started <= 1'b0;
     end
+
+    assign mul_start = is_mul && !m_started;
+    assign mul_f3    = alu_op_i;
+    assign mul_a     = op_a_fwd;
+    assign mul_b     = op_b_fwd;
+
+    assign div_start = is_div && !m_started;
+    assign div_f3    = alu_op_i;
+    assign div_a     = op_a_fwd;
+    assign div_b     = op_b_fwd;
+
+    // Freeze pipeline while multiplier (3 cycles) or divider (33 cycles) is computing
+    assign ex_stall  = (is_mul && !mul_done) || (is_div && !div_done);
+
+    // =========================================================================
+    // 5. Result Selection Multiplexer
+    // =========================================================================
+    always @(*) begin
+        if (jal_i || jalr_i)
+            ex_result = pc_plus4_i;
+        else if (lui_i)
+            ex_result = imm_i;
+        else if (auipc_i)
+            ex_result = pc_i + imm_i;
+        else if (is_mul)
+            ex_result = mul_result;
+        else if (is_div)
+            ex_result = div_result;
+        else
+            ex_result = alu_out;
+    end
+
+    // Pass-through control outputs
+    assign rd_addr_o    = rd_addr_i;
+    assign alu_op_o     = alu_op_i;
+    assign mem_write_o  = mem_write_i;
+    assign mem_to_reg_o = mem_to_reg_i;
+    assign reg_write_o  = reg_write_i;
+
+endmodule
