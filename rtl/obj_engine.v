@@ -46,6 +46,10 @@ module obj_engine (
   localparam signed [16:0] POS_BASE_Y = `TURRET_Y_FP;
   localparam signed [15:0] GRAVITY   = `BALLISTIC_GRAVITY;
 
+  // Interceptor missile velocity clamping (+-6 px/frame = +-384 Q10.6):
+  localparam signed [15:0] VEL_CLAMP_MAX = 16'sd384;
+  localparam signed [15:0] VEL_CLAMP_MIN = -16'sd384;
+
   // Multi-threat trajectory coordinate scaling and launch pacing parameters:
   localparam MAX_THREAT_FLIGHT_TIME = 16'd600; // Cap threat flight envelope (10 seconds @ 60Hz)
   wire [15:0] threat_altitude = thr_y[16:6];   // Integer altitude for proximity evaluation
