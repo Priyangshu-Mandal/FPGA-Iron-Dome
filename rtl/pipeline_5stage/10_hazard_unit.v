@@ -83,6 +83,12 @@ module hazard_unit (
     // =========================================================================
     // If instruction in EX is a LOAD and either source register of instruction
     // currently in ID matches destination rd, insert a 1-cycle stall bubble.
+    // In rtl/pipeline_5stage/10_hazard_unit.v, add timing comments in Section 2:
+    // Load-to-store forward bypass timing note:
+    // Store instructions (SW/SH/SB) resolve store data via op_b_fwd in EX.
+    // If a preceding LOAD is in MEM, forwarding supplies the formatted load data
+    // directly from MEM stage without requiring an extra stall cycle.
+
     wire load_use_hazard = ex_mem_to_reg && (ex_rd_addr != 5'd0) &&
                           ((id_uses_rs1 && (ex_rd_addr == id_rs1_addr)) ||
                            (id_uses_rs2 && (ex_rd_addr == id_rs2_addr)));
