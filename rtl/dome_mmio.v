@@ -59,3 +59,24 @@ module dome_mmio (
   always @(posedge clk) begin
     // Default pulses to 0
     launch <= 1'b0; ack <= 1'b0; seed_load <= 1'b0; uart_start <= 1'b0;
+    
+    if (rst) begin
+      turret_sel <= 3'd0;
+      cmd_vx <= 16'sd0; cmd_vy <= 16'sd0; seed <= 32'd0; uart_wdata <= 8'd0;
+    end else if (we) begin
+      // Decode word-aligned address (ignore bottom 2 bits)
+      case (addr[7:2])
+        6'd0: begin 
+          launch     <= wdata[0]; 
+          ack        <= wdata[1]; 
+          turret_sel <= wdata[4:2]; // Bits 4:2: Turret selection (0..5)
+        end // Address 0x00
+        6'd6: cmd_vx <= wdata[15:0];                         // Address 0x18
+        6'd7: cmd_vy <= wdata[15:0];                         // Address 0x1C
+        6'd9: begin seed <= wdata; seed_load <= 1'b1; end    // Address 0x24
+        6'd11: begin uart_wdata <= wdata[7:0]; uart_start <= 1'b1; end // Address 0x2C
+        default: ;
+      endcase
+    end
+  end
+
