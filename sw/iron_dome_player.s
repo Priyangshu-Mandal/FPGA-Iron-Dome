@@ -81,3 +81,304 @@
 #   s11 = best cmd_vy          (solver)
 #   a0-a5, t0-t6 = scratch.  No nested jal calls -> ra never needs saving.
 
+.globl _start
+_start:
+    li    sp, 0x1000              # 4 KB data RAM: stack at top (barely used)
+    lui   s0, 0x80000             # s0 = 0x8000_0000 (MMIO base)
+
+    # ---- Boot banner: immediate UART telemetry at power-on / reset ----
+    li    a0, 13                  # '\r'
+    jal   ra, uart_putc
+    li    a0, 10                  # '\n'
+    jal   ra, uart_putc
+    li    a0, '='
+    jal   ra, uart_putc
+    li    a0, '='
+    jal   ra, uart_putc
+    li    a0, ' '
+    jal   ra, uart_putc
+    li    a0, 'I'
+    jal   ra, uart_putc
+    li    a0, 'R'
+    jal   ra, uart_putc
+    li    a0, 'O'
+    jal   ra, uart_putc
+    li    a0, 'N'
+    jal   ra, uart_putc
+    li    a0, ' '
+    jal   ra, uart_putc
+    li    a0, 'D'
+    jal   ra, uart_putc
+    li    a0, 'O'
+    jal   ra, uart_putc
+    li    a0, 'M'
+    jal   ra, uart_putc
+    li    a0, 'E'
+    jal   ra, uart_putc
+    li    a0, ' '
+    jal   ra, uart_putc
+    li    a0, 'O'
+    jal   ra, uart_putc
+    li    a0, 'N'
+    jal   ra, uart_putc
+    li    a0, 'L'
+    jal   ra, uart_putc
+    li    a0, 'I'
+    jal   ra, uart_putc
+    li    a0, 'N'
+    jal   ra, uart_putc
+    li    a0, 'E'
+    jal   ra, uart_putc
+    li    a0, ' '
+    jal   ra, uart_putc
+    li    a0, '='
+    jal   ra, uart_putc
+    li    a0, '='
+    jal   ra, uart_putc
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+
+# =============================================================================
+# Main loop
+# =============================================================================
+main:
+# ---- wait_threat: poll until a threat is spawned ----------------------------
+wait_threat:
+    lw    s1, REG_STATUS(s0)
+    andi  a0, s1, ST_MISS            # breach pending from boot or unengaged miss?
+    beqz  a0, wt_nomiss
+    li    a0, 'M'
+    jal   ra, uart_putc
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+    li    a0, 2                      # clear miss
+    sw    a0, REG_CTRL(s0)
+wt_nomiss:
+    andi  a0, s1, ST_HIT
+    beqz  a0, wt_nohit
+    li    a0, 2                      # clear hit
+    sw    a0, REG_CTRL(s0)
+wt_nohit:
+    andi  a0, s1, ST_ALIVE           # threat spawned?
+    beqz  a0, wait_threat
+
+# ---- fresh sensor snapshot (retried if a frame tick lands mid-read) ---------
+solve_again:
+    lw    s1, REG_STATUS(s0)         # refresh turret/sw status as well
+    andi  a0, s1, ST_MISS            # breached while retrying/cooling down?
+    bnez  a0, unengaged_miss
+    andi  a0, s1, ST_ALIVE
+    beqz  a0, main                   # threat died meanwhile -> start over
+    jal   ra, read_sensors           # -> s2..s6
+
+# ---- decide: threatening missile or harmless decoy? --------------------------
+    jal   ra, predict                # a0 = 1 threatens / 0 decoy
+    beqz  a0, decoy_wait
+
+# ---- search (turret, tau) for a launch solution ------------------------------
+    jal   ra, solve                  # a0 = 1 found / 0 none (s8..s11 filled)
+    bnez  a0, have_solution
+
+    # No ready turret / no valid geometry right now (e.g. SW=0 or cooldown).
+    # Wait ~4 ms and retry; if threat hits dome, ST_MISS check reports 'M'.
+    li    a0, 200000
+retry_delay:
+    addi  a0, a0, -1
+    bnez  a0, retry_delay
+    j     solve_again
+
+have_solution:
+    # Frame-coherence check: the solution assumes the threat is still at the
+    # snapshot state and the interceptor joins on the NEXT frame tick.
+    # If a tick elapsed since the snapshot, redo everything (cheap).
+    lw    a0, REG_FRAME(s0)
+    bne   a0, s6, solve_again
+
+    # Program launch velocities, then pulse launch with the turret select.
+    sw    s10, REG_CMDVX(s0)         # cmd_vx (hw clamps to +-384)
+    sw    s11, REG_CMDVY(s0)         # cmd_vy
+    slli  a0, s8, 2                  # CTRL[4:2] = turret_sel
+    ori   a0, a0, 1                  # CTRL[0]   = launch pulse
+    sw    a0, REG_CTRL(s0)
+
+    # UART report: "L<turret#>\r\n" (e.g. "L3\r\n") after the launch is away.
+    li    a0, 'L'
+    jal   ra, uart_putc
+    addi  a0, s8, '0'
+    jal   ra, uart_putc
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+
+# ---- wait for the engine to resolve the engagement ---------------------------
+wait_resolve:
+    lw    s1, REG_STATUS(s0)
+    andi  a0, s1, ST_HIT | ST_MISS   # hit or miss latched?
+    beqz  a0, wait_resolve
+    andi  a0, s1, ST_HIT
+    beqz  a0, report_miss
+    li    a0, 'H'                    # intercepted mid-air
+    jal   ra, uart_putc
+    j     report_done
+report_miss:
+    li    a0, 'M'                    # dome/turret breached
+    jal   ra, uart_putc
+report_done:
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+    li    a0, 2                      # ack pulse -> engine clears hit/miss
+    sw    a0, REG_CTRL(s0)
+    j     main
+
+# ---- decoy: let it fly out; engine counts it as "ignored" --------------------
+decoy_wait:
+    li    a0, 'D'
+    jal   ra, uart_putc
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+decoy_loop:
+    lw    s1, REG_STATUS(s0)
+    andi  a0, s1, ST_MISS
+    bnez  a0, unengaged_miss
+    andi  a0, s1, ST_ALIVE
+    bnez  a0, decoy_loop             # 1-frame gap between threats is plenty
+    j     main
+
+unengaged_miss:
+    li    a0, 'M'
+    jal   ra, uart_putc
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+    li    a0, 2                      # ack pulse -> engine clears hit/miss
+    sw    a0, REG_CTRL(s0)
+    j     main
+
+# =============================================================================
+# read_sensors: snapshot threat state + frame counter.
+# Retries if a 60 Hz frame tick lands in the middle of the read, so the
+# snapshot is guaranteed self-consistent.
+#   out: s2=x, s3=y, s4=vx, s5=vy, s6=frame_cnt
+# =============================================================================
+read_sensors:
+    lw    s6, REG_FRAME(s0)
+    lw    s2, REG_THX(s0)
+    lw    s3, REG_THY(s0)
+    lw    s4, REG_TVX(s0)
+    lw    s5, REG_TVY(s0)
+    lw    a0, REG_FRAME(s0)
+    bne   a0, s6, read_sensors       # ticked mid-read -> re-read
+    jalr  x0, 0(ra)
+    
+# =============================================================================
+# predict: forward-simulate the threat arc with the hardware's exact discrete
+# physics and decide whether it would breach the dome or a turret window.
+#   in : s2..s5 threat snapshot
+#   out: a0 = 1 (threatens) / 0 (decoy -> will be ignored by the engine)
+#   uses: t0=x, t1=y, t2=vx, t3=vy, t4=step; a0-a4 scratch
+#
+# Hardware reference (rtl/obj_engine.v), per frame:
+#   collision? (none here) -> dome_breach(cur) -> turret_breach(cur,next)
+#   -> offscreen(next)/ground(next) -> else move: pos+=vel, vy+=GRAVITY
+# =============================================================================
+predict:
+    mv    t0, s2                     # x  (Q10.6)
+    mv    t1, s3                     # y  (Q10.6)
+    mv    t2, s4                     # vx (Q10.6)
+    mv    t3, s5                     # vy (Q10.6)
+    li    t4, 0                      # step counter
+pred_loop:
+    srai  t5, t0, 6                  # px  = x >> 6
+    srai  t6, t1, 6                  # py  = y >> 6
+
+    # ---- dome breach: ellipse metric (obj_engine.v) -------------------------
+    # adx = |px - 320|, ady = |py - 472|
+    li    a0, 320
+    sub   a0, t5, a0
+    srai  a1, a0, 31                 # abs(adx)
+    xor   a0, a0, a1
+    sub   a0, a0, a1
+    li    a1, 472
+    sub   a1, t6, a1
+    srai  a2, a1, 31                 # abs(ady)
+    xor   a1, a1, a2
+    sub   a1, a1, a2
+    li    a2, 220
+    bgt   a1, a2, pred_no_dome       # u_dy > 220 -> outside dome vertically
+    li    a2, 22
+    mul   a2, a0, a2                 # term_x = adx*22
+    mul   a2, a2, a2
+    li    a3, 23
+    mul   a3, a1, a3                 # term_y = ady*23
+    mul   a3, a3, a3
+    add   a2, a2, a3
+    li    a3, ELLIPSE_BOUND
+    ble   a2, a3, pred_threatens     # inside dome ellipse -> breach
+pred_no_dome:
+
+    # ---- turret self-defense windows (obj_engine.v hit_t0..t5) --------------
+    # breach if px in window AND next_y_px >= 456
+    add   a0, t1, t3                 # y_next = y + vy
+    srai  a0, a0, 6
+    li    a1, BREACH_PX
+    blt   a0, a1, pred_no_turret     # not low enough to threaten a turret
+    # windows (px): [25,65] [100,180] [460,500] [530,570] [575,615]
+    li    a1, 25
+    blt   t5, a1, pred_no_turret     # px < 25 -> left of every window
+    li    a1, 65
+    ble   t5, a1, pred_threatens     # 25..65   (turret 0)
+    li    a1, 100
+    blt   t5, a1, pred_no_turret     # gap 66..99
+    li    a1, 180
+    ble   t5, a1, pred_threatens     # 100..180 (turrets 1,2)
+    li    a1, 460
+    blt   t5, a1, pred_no_turret     # gap 181..459
+    li    a1, 500
+    ble   t5, a1, pred_threatens     # 460..500 (turret 3)
+    li    a1, 530
+    blt   t5, a1, pred_no_turret     # gap 501..529
+    li    a1, 570
+    ble   t5, a1, pred_threatens     # 530..570 (turret 4)
+    li    a1, 575
+    blt   t5, a1, pred_no_turret     # gap 571..574
+    li    a1, 615
+    ble   t5, a1, pred_threatens     # 575..615 (turret 5)
+pred_no_turret:
+
+    # ---- ignored? (engine: offscreen(next) or next_y >= GROUND) -------------
+    add   a0, t0, t2                 # x_next
+    add   a1, t1, t3                 # y_next
+    srai  a2, a0, 6
+    bltz  a2, pred_decoy             # px_next < 0
+    li    a3, 639
+    bgt   a2, a3, pred_decoy         # px_next > 639
+    srai  a2, a1, 6
+    bltz  a2, pred_decoy             # py_next < 0 (off top)
+    li    a3, GROUND_PX
+    bge   a2, a3, pred_decoy         # landed short -> harmless
+
+    # ---- advance one frame: pos += vel; vy += GRAVITY ------------------------
+    mv    t0, a0
+    mv    t1, a1
+    addi  t3, t3, GRAVITY
+    addi  t4, t4, 1
+    li    a0, MAX_SIM_STEPS
+    blt   t4, a0, pred_loop
+    # fall-through: safety cap reached -> treat as decoy
+pred_decoy:
+    li    a0, 0
+    jalr  x0, 0(ra)
+pred_threatens:
+    li    a0, 1
+    jalr  x0, 0(ra)
+
