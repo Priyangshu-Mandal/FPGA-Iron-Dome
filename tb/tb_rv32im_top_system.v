@@ -58,3 +58,33 @@ module tb_rv32im_top_system;
 
     #50;
     @(negedge clk);
+    rst = 1; // Release reset (button released, normal running state)
+    $display("=== RV32IM IRON DOME SYSTEM SIMULATION STARTED ===");
+
+    // Run for 150 clock cycles to allow MUL, DIV, MEM, MMIO, and VGA to execute
+    for (cycle_count = 0; cycle_count < 150; cycle_count = cycle_count + 1) begin
+      @(posedge clk);
+      #1;
+      // Trace PC and key register updates
+      if (uut.pipe_u.u_core_5stage.wb_reg_write && uut.pipe_u.u_core_5stage.wb_dest_rd != 0) begin
+        $display("[Cycle %0d] WB retired: rd=x%0d, data=0x%08h (%0d)",
+                 cycle_count,
+                 uut.pipe_u.u_core_5stage.wb_dest_rd,
+                 uut.pipe_u.u_core_5stage.wb_data,
+                 uut.pipe_u.u_core_5stage.wb_data);
+      end
+    end
+
+    $display("================================================================================");
+    $display("Checking architectural register state after program execution:");
+    $display("x1 (ADDI 10)       : exp=10,  got=%0d", uut.pipe_u.u_core_5stage.u_decode.regs[1]);
+    $display("x2 (ADDI 20)       : exp=20,  got=%0d", uut.pipe_u.u_core_5stage.u_decode.regs[2]);
+    $display("x3 (MUL 10*20)     : exp=200, got=%0d", uut.pipe_u.u_core_5stage.u_decode.regs[3]);
+    $display("x4 (ADD 200+10)    : exp=210, got=%0d", uut.pipe_u.u_core_5stage.u_decode.regs[4]);
+    $display("x5 (DIV 210/10)    : exp=21,  got=%0d", uut.pipe_u.u_core_5stage.u_decode.regs[5]);
+    $display("x6 (LW from DMEM)  : exp=21,  got=%0d", uut.pipe_u.u_core_5stage.u_decode.regs[6]);
+    $display("x7 (ADDI x6 + 1)   : exp=22,  got=%0d", uut.pipe_u.u_core_5stage.u_decode.regs[7]);
+    $display("x8 (LUI 0x80000)   : exp=0x80000000, got=0x%08h", uut.pipe_u.u_core_5stage.u_decode.regs[8]);
+    $display("MMIO Seed Loaded   : exp=10,  got=%0d", uut.u_mmio.seed);
+    $display("x9 (MMIO Status)   : got=0x%08h", uut.pipe_u.u_core_5stage.u_decode.regs[9]);
+    $display("VGA Timing Sync    : hs=%0b, vs=%0b", vga_hs, vga_vs);
