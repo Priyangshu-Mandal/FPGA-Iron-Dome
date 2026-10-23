@@ -133,14 +133,14 @@ module execute_stage (
     reg branch_cond;
     always @(*) begin
         case (alu_op_i)
-            BEQ:  branch_cond = (op_a_fwd == op_b_fwd);
-            BNE:  branch_cond = (op_a_fwd != op_b_fwd);
-            BLT:  branch_cond = (signed_a < signed_b);
-            BGE:  branch_cond = (signed_a >= signed_b);
-            BLTU: branch_cond = (op_a_fwd < op_b_fwd);
-            BGEU: branch_cond = (op_a_fwd >= op_b_fwd);
-            default: branch_cond = 1'b0;
-        endcase
+             BEQ:  branch_cond = (op_a_fwd == op_b_fwd);
+             BNE:  branch_cond = (op_a_fwd != op_b_fwd);
+            BLT:  branch_cond = (signed_a < signed_b);  // Signed comparison
+             BGE:  branch_cond = (signed_a >= signed_b); // Signed comparison
+             BLTU: branch_cond = (op_a_fwd < op_b_fwd);   // Unsigned comparison
+             BGEU: branch_cond = (op_a_fwd >= op_b_fwd);  // Unsigned comparison
+             default: branch_cond = 1'b0;
+         endcase
     end
 
     assign branch_taken  = (branch_i && branch_cond) || jal_i || jalr_i;
