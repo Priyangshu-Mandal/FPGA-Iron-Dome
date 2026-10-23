@@ -88,7 +88,9 @@ module vga_engine_top (
     .int_alive(int_alive),
     .color(color)
   );
-
+  
+  // Output Registration: Align color and sync pulses to the clock boundary
+  // Eliminates glitching (tearing) on physical VGA monitors
   // Output Registration: Align color and sync pulses to the clock boundary
   always @(posedge clk) begin
     vga_r  <= de ? color[11:8] : 4'h0;
