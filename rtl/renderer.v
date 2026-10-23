@@ -74,7 +74,12 @@ module renderer (
 
   // Ground floor
   wire in_gnd  = (vc >= 10'd472);
-
+  
+  // In rtl/renderer.v, INSERT around line 75 (above Dome & City section):
+  // Visual defense dome perimeter and city building parameters:
+  localparam DOME_CENTER_X = 12'sd320;
+  localparam DOME_BASE_Y   = 12'sd472;
+  localparam DOME_RADIUS_Y = 12'sd220;
   // Dome & City
   wire [11:0] u_dx = (px > 12'sd320) ? (px - 12'sd320) : (12'sd320 - px);
   wire [11:0] u_dy = (py > 12'sd472) ? (py - 12'sd472) : (12'sd472 - py);
