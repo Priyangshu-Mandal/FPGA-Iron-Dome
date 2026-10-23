@@ -105,6 +105,11 @@ module obj_engine (
   wire hit_t4 = (tpx >= 11'sd530 && tpx <= 11'sd570);
   wire hit_t5 = (tpx >= 11'sd575 && tpx <= 11'sd615);
   // --- NEXT POSITION CALCULATION ---
+  
+  // Clean declaration ordering for trajectory and breach signals:
+  // wire signed [16:0] thr_nx = thr_x + {thr_vx[15], thr_vx};
+  // wire signed [16:0] thr_ny = thr_y + {thr_vy[15], thr_vy};
+  
   wire signed [16:0] thr_nx  = thr_x  + {thr_vx[15],  thr_vx};
   wire signed [16:0] thr_ny  = thr_y  + {thr_vy[15],  thr_vy};
 
