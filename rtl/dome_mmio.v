@@ -21,6 +21,9 @@
 //   bit[0]:   launch pulse
 //   bit[1]:   ack pulse
 //   bit[4:2]: turret_sel[2:0] (0..5 for Turret 0..5)
+// - Register 0x2C (UART TX & Status Interface):
+//   Write: bit[7:0] = uart_wdata (loads transmit byte and pulses uart_start for 1 cycle)
+//   Read:  bit[0]   = uart_busy (1 when UART transmission in progress, 0 when idle)
 // =============================================================================
 module dome_mmio (
   input         clk, rst,
@@ -74,7 +77,8 @@ module dome_mmio (
         6'd6: cmd_vx <= wdata[15:0];                         // Address 0x18
         6'd7: cmd_vy <= wdata[15:0];                         // Address 0x1C
         6'd9: begin seed <= wdata; seed_load <= 1'b1; end    // Address 0x24
-        6'd11: begin uart_wdata <= wdata[7:0]; uart_start <= 1'b1; end // Address 0x2C
+        // Address 0x2C: UART TX Byte Register (Writing initiates 115200 baud transmission)
+        6'd11: begin uart_wdata <= wdata[7:0]; uart_start <= 1'b1; end
         default: ;
       endcase
     end
@@ -93,7 +97,8 @@ module dome_mmio (
       6'd8:    rdata = {16'd0, frame_cnt};                       // Address 0x20
       6'd9:    rdata = seed;                                     // Address 0x24
       6'd10:   rdata = {16'd0, score};                           // Address 0x28
-      6'd11:   rdata = {31'd0, uart_busy};                       // Address 0x2C (bit 0 = busy)
+      // Address 0x2C: UART Status Register (bit 0 = uart_busy)
+      6'd11:   rdata = {31'd0, uart_busy};
       6'd12:   rdata = {16'd0, total_count};                     // Address 0x30
       6'd13:   rdata = {16'd0, ignored_count};                   // Address 0x34
       6'd14:   rdata = {26'd0, sw};                              // Address 0x38 (Switch register)
