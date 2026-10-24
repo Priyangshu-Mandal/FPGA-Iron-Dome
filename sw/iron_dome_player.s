@@ -81,3 +81,202 @@
 #   s11 = best cmd_vy          (solver)
 #   a0-a5, t0-t6 = scratch.  No nested jal calls -> ra never needs saving.
 
+.globl _start
+_start:
+    li    sp, 0x1000              # 4 KB data RAM: stack at top (barely used)
+    lui   s0, 0x80000             # s0 = 0x8000_0000 (MMIO base)
+
+    # ---- Boot banner: immediate UART telemetry at power-on / reset ----
+    li    a0, 13                  # '\r'
+    jal   ra, uart_putc
+    li    a0, 10                  # '\n'
+    jal   ra, uart_putc
+    li    a0, '='
+    jal   ra, uart_putc
+    li    a0, '='
+    jal   ra, uart_putc
+    li    a0, ' '
+    jal   ra, uart_putc
+    li    a0, 'I'
+    jal   ra, uart_putc
+    li    a0, 'R'
+    jal   ra, uart_putc
+    li    a0, 'O'
+    jal   ra, uart_putc
+    li    a0, 'N'
+    jal   ra, uart_putc
+    li    a0, ' '
+    jal   ra, uart_putc
+    li    a0, 'D'
+    jal   ra, uart_putc
+    li    a0, 'O'
+    jal   ra, uart_putc
+    li    a0, 'M'
+    jal   ra, uart_putc
+    li    a0, 'E'
+    jal   ra, uart_putc
+    li    a0, ' '
+    jal   ra, uart_putc
+    li    a0, 'O'
+    jal   ra, uart_putc
+    li    a0, 'N'
+    jal   ra, uart_putc
+    li    a0, 'L'
+    jal   ra, uart_putc
+    li    a0, 'I'
+    jal   ra, uart_putc
+    li    a0, 'N'
+    jal   ra, uart_putc
+    li    a0, 'E'
+    jal   ra, uart_putc
+    li    a0, ' '
+    jal   ra, uart_putc
+    li    a0, '='
+    jal   ra, uart_putc
+    li    a0, '='
+    jal   ra, uart_putc
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+
+# =============================================================================
+# Main loop
+# =============================================================================
+main:
+# ---- wait_threat: poll until a threat is spawned ----------------------------
+wait_threat:
+    lw    s1, REG_STATUS(s0)
+    andi  a0, s1, ST_MISS            # breach pending from boot or unengaged miss?
+    beqz  a0, wt_nomiss
+    li    a0, 'M'
+    jal   ra, uart_putc
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+    li    a0, 2                      # clear miss
+    sw    a0, REG_CTRL(s0)
+wt_nomiss:
+    andi  a0, s1, ST_HIT
+    beqz  a0, wt_nohit
+    li    a0, 2                      # clear hit
+    sw    a0, REG_CTRL(s0)
+wt_nohit:
+    andi  a0, s1, ST_ALIVE           # threat spawned?
+    beqz  a0, wait_threat
+
+# ---- fresh sensor snapshot (retried if a frame tick lands mid-read) ---------
+solve_again:
+    lw    s1, REG_STATUS(s0)         # refresh turret/sw status as well
+    andi  a0, s1, ST_MISS            # breached while retrying/cooling down?
+    bnez  a0, unengaged_miss
+    andi  a0, s1, ST_ALIVE
+    beqz  a0, main                   # threat died meanwhile -> start over
+    jal   ra, read_sensors           # -> s2..s6
+
+# ---- decide: threatening missile or harmless decoy? --------------------------
+    jal   ra, predict                # a0 = 1 threatens / 0 decoy
+    beqz  a0, decoy_wait
+
+# ---- search (turret, tau) for a launch solution ------------------------------
+    jal   ra, solve                  # a0 = 1 found / 0 none (s8..s11 filled)
+    bnez  a0, have_solution
+
+    # No ready turret / no valid geometry right now (e.g. SW=0 or cooldown).
+    # Wait ~4 ms and retry; if threat hits dome, ST_MISS check reports 'M'.
+    li    a0, 200000
+retry_delay:
+    addi  a0, a0, -1
+    bnez  a0, retry_delay
+    j     solve_again
+
+have_solution:
+    # Frame-coherence check: the solution assumes the threat is still at the
+    # snapshot state and the interceptor joins on the NEXT frame tick.
+    # If a tick elapsed since the snapshot, redo everything (cheap).
+    lw    a0, REG_FRAME(s0)
+    bne   a0, s6, solve_again
+
+    # Program launch velocities, then pulse launch with the turret select.
+    sw    s10, REG_CMDVX(s0)         # cmd_vx (hw clamps to +-384)
+    sw    s11, REG_CMDVY(s0)         # cmd_vy
+    slli  a0, s8, 2                  # CTRL[4:2] = turret_sel
+    ori   a0, a0, 1                  # CTRL[0]   = launch pulse
+    sw    a0, REG_CTRL(s0)
+
+    # UART report: "L<turret#>\r\n" (e.g. "L3\r\n") after the launch is away.
+    li    a0, 'L'
+    jal   ra, uart_putc
+    addi  a0, s8, '0'
+    jal   ra, uart_putc
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+
+# ---- wait for the engine to resolve the engagement ---------------------------
+wait_resolve:
+    lw    s1, REG_STATUS(s0)
+    andi  a0, s1, ST_HIT | ST_MISS   # hit or miss latched?
+    beqz  a0, wait_resolve
+    andi  a0, s1, ST_HIT
+    beqz  a0, report_miss
+    li    a0, 'H'                    # intercepted mid-air
+    jal   ra, uart_putc
+    j     report_done
+report_miss:
+    li    a0, 'M'                    # dome/turret breached
+    jal   ra, uart_putc
+report_done:
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+    li    a0, 2                      # ack pulse -> engine clears hit/miss
+    sw    a0, REG_CTRL(s0)
+    j     main
+
+# ---- decoy: let it fly out; engine counts it as "ignored" --------------------
+decoy_wait:
+    li    a0, 'D'
+    jal   ra, uart_putc
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+decoy_loop:
+    lw    s1, REG_STATUS(s0)
+    andi  a0, s1, ST_MISS
+    bnez  a0, unengaged_miss
+    andi  a0, s1, ST_ALIVE
+    bnez  a0, decoy_loop             # 1-frame gap between threats is plenty
+    j     main
+
+unengaged_miss:
+    li    a0, 'M'
+    jal   ra, uart_putc
+    li    a0, 13
+    jal   ra, uart_putc
+    li    a0, 10
+    jal   ra, uart_putc
+    li    a0, 2                      # ack pulse -> engine clears hit/miss
+    sw    a0, REG_CTRL(s0)
+    j     main
+
+# =============================================================================
+# read_sensors: snapshot threat state + frame counter.
+# Retries if a 60 Hz frame tick lands in the middle of the read, so the
+# snapshot is guaranteed self-consistent.
+#   out: s2=x, s3=y, s4=vx, s5=vy, s6=frame_cnt
+# =============================================================================
+read_sensors:
+    lw    s6, REG_FRAME(s0)
+    lw    s2, REG_THX(s0)
+    lw    s3, REG_THY(s0)
+    lw    s4, REG_TVX(s0)
+    lw    s5, REG_TVY(s0)
+    lw    a0, REG_FRAME(s0)
+    bne   a0, s6, read_sensors       # ticked mid-read -> re-read
+    jalr  x0, 0(ra)
+
