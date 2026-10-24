@@ -185,8 +185,22 @@ module rv32im_iron_dome_top (
     .uart_start(uart_start), .uart_wdata(uart_wdata), .uart_busy(uart_busy)
   );
 
-  // Default tie-offs for top-level peripheral outputs (integrated in #83 & #86)
-  assign uart_tx = 1'b1; // Idle high
+  // ===========================================================================
+  // 7. UART SERIAL TELEMETRY TRANSMITTER (115200 BAUD, 8N1)
+  // ===========================================================================
+  uart_tx #(
+    .CLK_FREQ(100_000_000),
+    .BAUD(115_200)
+  ) u_uart (
+    .clk(clk),
+    .rst(sys_rst),
+    .start(uart_start),
+    .data(uart_wdata),
+    .tx(uart_tx),
+    .busy(uart_busy)
+  );
+
+  // Default tie-offs for top-level graphics/display outputs (integrated in #86)
   assign vga_r   = 4'd0;
   assign vga_g   = 4'd0;
   assign vga_b   = 4'd0;
@@ -198,3 +212,4 @@ module rv32im_iron_dome_top (
   assign dp      = 1'b1;
 
 endmodule
+
