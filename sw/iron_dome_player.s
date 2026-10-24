@@ -279,4 +279,106 @@ read_sensors:
     lw    a0, REG_FRAME(s0)
     bne   a0, s6, read_sensors       # ticked mid-read -> re-read
     jalr  x0, 0(ra)
+    
+# =============================================================================
+# predict: forward-simulate the threat arc with the hardware's exact discrete
+# physics and decide whether it would breach the dome or a turret window.
+#   in : s2..s5 threat snapshot
+#   out: a0 = 1 (threatens) / 0 (decoy -> will be ignored by the engine)
+#   uses: t0=x, t1=y, t2=vx, t3=vy, t4=step; a0-a4 scratch
+#
+# Hardware reference (rtl/obj_engine.v), per frame:
+#   collision? (none here) -> dome_breach(cur) -> turret_breach(cur,next)
+#   -> offscreen(next)/ground(next) -> else move: pos+=vel, vy+=GRAVITY
+# =============================================================================
+predict:
+    mv    t0, s2                     # x  (Q10.6)
+    mv    t1, s3                     # y  (Q10.6)
+    mv    t2, s4                     # vx (Q10.6)
+    mv    t3, s5                     # vy (Q10.6)
+    li    t4, 0                      # step counter
+pred_loop:
+    srai  t5, t0, 6                  # px  = x >> 6
+    srai  t6, t1, 6                  # py  = y >> 6
+
+    # ---- dome breach: ellipse metric (obj_engine.v) -------------------------
+    # adx = |px - 320|, ady = |py - 472|
+    li    a0, 320
+    sub   a0, t5, a0
+    srai  a1, a0, 31                 # abs(adx)
+    xor   a0, a0, a1
+    sub   a0, a0, a1
+    li    a1, 472
+    sub   a1, t6, a1
+    srai  a2, a1, 31                 # abs(ady)
+    xor   a1, a1, a2
+    sub   a1, a1, a2
+    li    a2, 220
+    bgt   a1, a2, pred_no_dome       # u_dy > 220 -> outside dome vertically
+    li    a2, 22
+    mul   a2, a0, a2                 # term_x = adx*22
+    mul   a2, a2, a2
+    li    a3, 23
+    mul   a3, a1, a3                 # term_y = ady*23
+    mul   a3, a3, a3
+    add   a2, a2, a3
+    li    a3, ELLIPSE_BOUND
+    ble   a2, a3, pred_threatens     # inside dome ellipse -> breach
+pred_no_dome:
+
+    # ---- turret self-defense windows (obj_engine.v hit_t0..t5) --------------
+    # breach if px in window AND next_y_px >= 456
+    add   a0, t1, t3                 # y_next = y + vy
+    srai  a0, a0, 6
+    li    a1, BREACH_PX
+    blt   a0, a1, pred_no_turret     # not low enough to threaten a turret
+    # windows (px): [25,65] [100,180] [460,500] [530,570] [575,615]
+    li    a1, 25
+    blt   t5, a1, pred_no_turret     # px < 25 -> left of every window
+    li    a1, 65
+    ble   t5, a1, pred_threatens     # 25..65   (turret 0)
+    li    a1, 100
+    blt   t5, a1, pred_no_turret     # gap 66..99
+    li    a1, 180
+    ble   t5, a1, pred_threatens     # 100..180 (turrets 1,2)
+    li    a1, 460
+    blt   t5, a1, pred_no_turret     # gap 181..459
+    li    a1, 500
+    ble   t5, a1, pred_threatens     # 460..500 (turret 3)
+    li    a1, 530
+    blt   t5, a1, pred_no_turret     # gap 501..529
+    li    a1, 570
+    ble   t5, a1, pred_threatens     # 530..570 (turret 4)
+    li    a1, 575
+    blt   t5, a1, pred_no_turret     # gap 571..574
+    li    a1, 615
+    ble   t5, a1, pred_threatens     # 575..615 (turret 5)
+pred_no_turret:
+
+    # ---- ignored? (engine: offscreen(next) or next_y >= GROUND) -------------
+    add   a0, t0, t2                 # x_next
+    add   a1, t1, t3                 # y_next
+    srai  a2, a0, 6
+    bltz  a2, pred_decoy             # px_next < 0
+    li    a3, 639
+    bgt   a2, a3, pred_decoy         # px_next > 639
+    srai  a2, a1, 6
+    bltz  a2, pred_decoy             # py_next < 0 (off top)
+    li    a3, GROUND_PX
+    bge   a2, a3, pred_decoy         # landed short -> harmless
+
+    # ---- advance one frame: pos += vel; vy += GRAVITY ------------------------
+    mv    t0, a0
+    mv    t1, a1
+    addi  t3, t3, GRAVITY
+    addi  t4, t4, 1
+    li    a0, MAX_SIM_STEPS
+    blt   t4, a0, pred_loop
+    # fall-through: safety cap reached -> treat as decoy
+pred_decoy:
+    li    a0, 0
+    jalr  x0, 0(ra)
+pred_threatens:
+    li    a0, 1
+    jalr  x0, 0(ra)
 
