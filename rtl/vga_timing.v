@@ -39,7 +39,7 @@ module vga_timing (
   end
 
   // Standard VGA Blanking intervals for 640x480 @ 60Hz
-  assign hs = (hc >= 10'd656) && (hc < 10'd752); 
-  assign vs = (vc >= 10'd490) && (vc < 10'd492);
+  assign hs = ~((hc >= 10'd656) && (hc < 10'd752)); // Active low H-Sync
+  assign vs = ~((vc >= 10'd490) && (vc < 10'd492)); // Active low V-Sync
   assign de = (hc <  10'd640) && (vc < 10'd480);  
 endmodule
