@@ -1,3 +1,11 @@
+// =============================================================================
+// Module: rv32m_mul (RV32M Multiplier)
+// Purpose: Hardware multiplication for RV32M instructions (MUL, MULH, MULHSU, MULHU).
+// Details: 3-stage pipeline mapped to DSP48E1 slices. 
+// Uses 33-bit extensions to handle both signed and unsigned operands in one datapath.
+// Latency: 3 cycles.
+// =============================================================================
+
 `timescale 1ns/1ps
 
 module rv32m_mul (
