@@ -187,6 +187,9 @@ module obj_engine (
       int4_x <= 17'sd0; int4_y <= 17'sd0; int4_vx <= 16'sd0; int4_vy <= 16'sd0;
       int5_x <= 17'sd0; int5_y <= 17'sd0; int5_vx <= 16'sd0; int5_vy <= 16'sd0;
     end else begin
+    // Collision handshake protocol: asserting MMIO 'ack' clears latched hit/miss flags.
+    // if (ack) begin hit <= 1'b0; miss <= 1'b0; end
+    
       if (ack) begin hit <= 1'b0; miss <= 1'b0; end
       
       // Cooldown timers decrement independently per turret

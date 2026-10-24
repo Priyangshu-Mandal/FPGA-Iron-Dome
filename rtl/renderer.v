@@ -81,6 +81,10 @@ module renderer (
   localparam DOME_BASE_Y   = 12'sd472;
   localparam DOME_RADIUS_Y = 12'sd220;
   // Dome & City
+
+  // Sky Background Color: 12'h012 (Deep Navy / Military Radar Sky)
+  // Dome Shield Arc:      12'h124 (Faint Blue Energy Dome Shield)
+
   wire [11:0] u_dx = (px > 12'sd320) ? (px - 12'sd320) : (12'sd320 - px);
   wire [11:0] u_dy = (py > 12'sd472) ? (py - 12'sd472) : (12'sd472 - py);
   wire [12:0] r_term_x = u_dx * 13'd22;
