@@ -38,6 +38,15 @@ module tb_rv32im_top_system;
     .dp(dp)
   );
 
+  always @(posedge clk) begin
+    if (uut.pipe_u.wb_reg_write && uut.pipe_u.wb_dest_rd != 0) begin
+      if (^uut.pipe_u.wb_data === 1'bX) begin
+        $display("[ASSERTION ERROR] Unknown state X written to register x%0d", uut.pipe_u.wb_dest_rd);
+        $stop;
+      end
+    end
+  end
+
   integer cycle_count = 0;
   integer f_test = 0;
 

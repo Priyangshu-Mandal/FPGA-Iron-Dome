@@ -98,11 +98,16 @@ module hazard_unit (
     // =========================================================================
     wire total_stall = ext_stall || ex_stall;
 
-    // Freeze PC when load-use hazard or multi-cycle accelerator is busy
-    assign stall_pc      = load_use_hazard || total_stall;
+    // In rtl/pipeline_5stage/10_hazard_unit.v (Section 3: Pipeline Stall and Flush Coordination):
+    // Update stall_pc and stall_if_id so branch_taken overrides load_use_hazard:
+    // Freeze PC when load-use hazard or multi-cycle accelerator is busy.
+    // Branch taken overrides load-use hazard to allow immediate PC redirection:
+    assign stall_pc      = (load_use_hazard && !branch_taken) || total_stall;
 
-    // Freeze IF/ID latch when load-use hazard or multi-cycle accelerator is busy
-    assign stall_if_id   = load_use_hazard || total_stall;
+    // Freeze IF/ID latch when load-use hazard or multi-cycle accelerator is busy.
+    // Branch flush overrides load-use stall to immediately purge speculative instructions:
+    assign stall_if_id   = (load_use_hazard && !branch_taken) || total_stall;
+
 
     // Flush IF/ID on branch/jump taken (unless currently frozen by multi-cycle stall)
     assign flush_if_id   = branch_taken && !total_stall;
