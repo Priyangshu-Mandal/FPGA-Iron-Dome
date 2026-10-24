@@ -253,4 +253,14 @@ module tb_rv32m_mul;
     $finish;
   end
 
+  always @(posedge clk) begin
+    if (mul_start) begin
+      repeat (3) @(posedge clk);
+      if (!mul_done) begin
+        $display("[ASSERTION FAILED] mul_done not asserted exactly 3 cycles after mul_start!");
+        $stop;
+      end
+    end
+  end
+
 endmodule
