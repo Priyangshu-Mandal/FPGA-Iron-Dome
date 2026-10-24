@@ -2,7 +2,11 @@
 
 // =============================================================================
 // Top-Level 5-Stage Pipelined RV32IM Processor Core
+// Pipeline Stages: Fetch -> Decode -> Execute -> Memory -> Writeback
+// Fully Interlocked Hazard Unit with Data Forwarding and Multi-Cycle Stall Handshake
+// Verified for 100 MHz Timing Closure on Xilinx Artix-7 (Nexys A7-100T)
 // =============================================================================
+
 module pipeline_5stage #(
     parameter [31:0] RESET_ADDR = 32'h0000_0000
 )(
