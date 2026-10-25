@@ -279,7 +279,7 @@ read_sensors:
     lw    a0, REG_FRAME(s0)
     bne   a0, s6, read_sensors       # ticked mid-read -> re-read
     jalr  x0, 0(ra)
-    
+
 # =============================================================================
 # predict: forward-simulate the threat arc with the hardware's exact discrete
 # physics and decide whether it would breach the dome or a turret window.
@@ -500,3 +500,27 @@ solve_tau:
     div   a3, a3, t5
     add   s11, a3, s5
 
+solve_next_tau:
+    addi  t5, t5, 1
+    j     solve_tau
+solve_next_turret:
+    addi  t6, t6, 1
+    j     solve_turret
+
+solve_done:
+    li    a0, 0                      # assume failure
+    bltz  s8, solve_ret              # s8 == -1 -> nothing found
+    li    a0, 1
+solve_ret:
+    jalr  x0, 0(ra)
+
+# =============================================================================
+# uart_putc: blocking transmit of one byte (115200 8N1, rtl/uart_tx.v).
+#   in : a0 = byte, s0 = MMIO base
+# =============================================================================
+uart_putc:
+    lw    t0, REG_UART(s0)           # bit0 = busy
+    andi  t0, t0, 1
+    bnez  t0, uart_putc              # wait for the shifter
+    sw    a0, REG_UART(s0)           # write -> auto-start pulse
+    jalr  x0, 0(ra)
