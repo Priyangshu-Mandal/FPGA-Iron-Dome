@@ -59,7 +59,9 @@ module rv32im_iron_dome_top (
   wire [2:0]  div_f3;
   wire [31:0] div_a, div_b, div_result;
 
-  wire sys_rst = rst;
+  // Nexys A7 red CPU_RESET push-button (C12) is active-low (0 when pressed).
+  // Internal core logic uses active-high reset.
+  wire sys_rst = ~rst;
 
   pipeline_5stage pipe_u (
     .clk(clk),
