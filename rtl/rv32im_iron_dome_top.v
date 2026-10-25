@@ -4,8 +4,10 @@
 // Module: rv32im_iron_dome_top (Complete System Wrapper)
 // Purpose: The absolute top-level module connecting the CPU to the hardware.
 // 
-// Details: Memory crossbar routing CPU accesses between BRAM (< 0x80000000)
-// and MMIO (>= 0x80000000) game engine bus.
+// Details: Integrates 5-stage RV32IM CPU core, dual-port BRAM memory, MMIO 
+// crossbar, physics/missile game engine, 640x480 VGA display subsystem, 
+// 115200 baud UART telemetry, and 8-digit 7-segment/LED scoreboard driver.
+// (Milestone 1 Top SoC Integration)
 // =============================================================================
 module rv32im_iron_dome_top (
   input         clk,          // 100 MHz oscillator
@@ -200,16 +202,39 @@ module rv32im_iron_dome_top (
     .busy(uart_busy)
   );
 
-  // Default tie-offs for top-level graphics/display outputs (integrated in #86)
-  assign vga_r   = 4'd0;
-  assign vga_g   = 4'd0;
-  assign vga_b   = 4'd0;
-  assign vga_hs  = 1'b1;
-  assign vga_vs  = 1'b1;
-  assign led     = 16'd0;
-  assign an      = 8'hFF;
-  assign seg     = 7'h7F;
-  assign dp      = 1'b1;
+  // ===========================================================================
+  // 8. VGA GRAPHICS ENGINE & OBJECT COMPOSITOR (640x480 @ 60Hz)
+  // ===========================================================================
+  vga_engine_top u_engine (
+    .clk(clk), .rst(sys_rst),
+    .sw(sw),
+    .launch(launch), .ack(ack), .seed_load(seed_load), .seed(seed),
+    .turret_sel(turret_sel),
+    .cmd_vx(cmd_vx), .cmd_vy(cmd_vy),
+    .thr_x(thr_x), .thr_y(thr_y), .thr_vx(thr_vx), .thr_vy(thr_vy),
+    .thr_alive(thr_alive), .int_alive(int_alive), .int_any_alive(int_any_alive), .hit(hit), .miss(miss),
+    .score(score), .frame_cnt(frame_cnt),
+    .total_count(total_count), .ignored_count(ignored_count), .miss_count(miss_count),
+    .cooldown_active(cooldown_active), .cooldown_any_active(cooldown_any_active),
+    .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b),
+    .vga_hs(vga_hs), .vga_vs(vga_vs)
+  );
+
+  // ===========================================================================
+  // 9. SEVEN-SEGMENT DISPLAY & STATUS LED CONTROLLER
+  // ===========================================================================
+  sevseg_led_controller u_display (
+    .clk(clk),
+    .rst(sys_rst),
+    .total_count(total_count),
+    .miss_count(miss_count),
+    .ignored_count(ignored_count),
+    .score(score),
+    .led(led),
+    .an(an),
+    .seg(seg),
+    .dp(dp)
+  );
 
 endmodule
 
