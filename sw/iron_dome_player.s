@@ -382,3 +382,121 @@ pred_threatens:
     li    a0, 1
     jalr  x0, 0(ra)
 
+# =============================================================================
+# solve: search every ready turret x tau in [TAU_MIN..TAU_MAX] for the best
+# launch solution (mirrors sim/missile_generator.py, all-integer Q10.6).
+#   in : s1 status snapshot, s2..s5 threat snapshot
+#   out: a0 = 1 and s8=turret, s9=tau, s10=cmd_vx, s11=cmd_vy  if found,
+#        a0 = 0 otherwise
+#   uses: t6 = turret index, t5 = tau, a5 = turret X (Q10.6), a0-a4 scratch
+#
+# Exact discrete-physics prediction (pos += vel then vel += GRAVITY):
+#   x(tau) = x0 + vx0*tau
+#   y(tau) = y0 + vy0*tau + GRAVITY*tau*(tau-1)/2   (GRAVITY=4 -> 2*tau*(tau-1))
+# Gravity cancels in relative motion, hence the linear rendezvous formulas.
+# =============================================================================
+solve:
+    li    s7, 0x7FFFFFFF             # best penalty = +inf
+    li    s8, -1                     # best turret  = none
+    li    t6, 0                      # i = 0..5
+solve_turret:
+    li    a0, 6
+    bge   t6, a0, solve_done
+
+    # ---- turret must be switch-enabled, not in flight, not cooling down ----
+    li    a0, 17                     # SW[i]        = status bit 17+i
+    add   a0, a0, t6
+    srl   a0, s1, a0
+    andi  a0, a0, 1
+    beqz  a0, solve_next_turret
+    li    a0, 5                      # int_alive[i] = status bit 5+i
+    add   a0, a0, t6
+    srl   a0, s1, a0
+    andi  a0, a0, 1
+    bnez  a0, solve_next_turret
+    li    a0, 11                     # cooldown[i]  = status bit 11+i
+    add   a0, a0, t6
+    srl   a0, s1, a0
+    andi  a0, a0, 1
+    bnez  a0, solve_next_turret
+
+    # ---- turret X coordinate in Q10.6 (45,120,160,480,520,595 << 6) ---------
+    li    a5, 2880                   # turret 0
+    li    a0, 1
+    bne   t6, a0, tx_not1
+    li    a5, 7680                   # turret 1
+tx_not1:
+    li    a0, 2
+    bne   t6, a0, tx_not2
+    li    a5, 10240                  # turret 2
+tx_not2:
+    li    a0, 3
+    bne   t6, a0, tx_not3
+    li    a5, 30720                  # turret 3
+tx_not3:
+    li    a0, 4
+    bne   t6, a0, tx_not4
+    li    a5, 33280                  # turret 4
+tx_not4:
+    li    a0, 5
+    bne   t6, a0, tx_done
+    li    a5, 38080                  # turret 5
+tx_done:
+
+    li    t5, TAU_MIN                # tau = 18..64 frames
+solve_tau:
+    li    a0, TAU_MAX
+    bgt   t5, a0, solve_next_turret
+
+    # y_tau = y0 + vy0*tau + 2*tau*(tau-1)
+    mul   a0, s5, t5
+    add   a0, a0, s3
+    addi  a1, t5, -1
+    mul   a1, t5, a1
+    slli  a1, a1, 1
+    add   a0, a0, a1                 # a0 = y_tau (Q10.6)
+
+    # intercept must happen inside the 140..235 px altitude band
+    li    a1, BAND_LO_FP
+    blt   a0, a1, solve_next_tau
+    li    a1, BAND_HI_FP
+    bgt   a0, a1, solve_next_tau
+
+    # cmd_vx = vx0 + (x0 - turret_x)/tau
+    sub   a1, s2, a5                 # dx   = x0 - turret_x
+    div   a1, a1, t5
+    add   a1, a1, s4                 # a1 = cmd_vx (Q10.6)
+
+    # must fit the hardware clamp +-384 (+-6 px/frame)
+    srai  a2, a1, 31                 # abs(cmd_vx)
+    xor   a3, a1, a2
+    sub   a3, a3, a2
+    li    a2, MAX_VX_FP
+    bgt   a3, a2, solve_next_tau
+
+    # penalty = |y_tau_px - 180|*4 + |cmd_vx_px|*10   (Python: 0.8/2.0 x5)
+    srai  a2, a0, 6                  # y_tau in px
+    addi  a2, a2, -180
+    srai  a3, a2, 31                 # abs(...)
+    xor   a2, a2, a3
+    sub   a2, a2, a3
+    slli  a2, a2, 2                  # *4
+    srai  a3, a1, 6                  # cmd_vx in px
+    srai  a4, a3, 31                 # abs(...)
+    xor   a3, a3, a4
+    sub   a3, a3, a4
+    li    a4, 10
+    mul   a3, a3, a4                 # *10
+    add   a2, a2, a3                 # a2 = penalty
+    bge   a2, s7, solve_next_tau     # not better than current best
+
+    # ---- new best solution ----
+    mv    s7, a2                     # penalty
+    mv    s8, t6                     # turret
+    mv    s9, t5                     # tau
+    mv    s10, a1                    # cmd_vx
+    li    a3, BASE_Y_FP              # cmd_vy = vy0 + (y0 - BASE_Y)/tau
+    sub   a3, s3, a3
+    div   a3, a3, t5
+    add   s11, a3, s5
+
