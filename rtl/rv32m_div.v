@@ -41,7 +41,7 @@ module rv32m_div (
       // --- CYCLE 0: Setup ---
       if (start) begin
         if (b == 32'd0) begin                      
-          // RISC-V Edge Case: Divide by Zero
+          // RISC-V Edge Case: Fast-path abort for Divide by Zero
           result <= f3[1] ? a : 32'hFFFF_FFFF;
           done   <= 1'b1;
         end else begin
