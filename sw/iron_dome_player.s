@@ -1,6 +1,20 @@
+#==============================================================================                                                 
+# RISC-V RV32IM Iron Dome Autonomous Target Tracking & Interception Kernel                                                       
+# Target Architecture: RV32IM Bare-Metal (No OS, Single BRAM Memory Image)                                                       
+# Register Allocation Conventions:
+#   s0: MMIO_BASE (0x80000000)
+#   s1: Threat X position (Q10.6 fixed-point coordinate)
+#   s2: Threat Y position (Q10.6 fixed-point coordinate)
+#   s3: Threat Vx velocity
+#   s4: Threat Vy velocity
+#   s5: Active turret index (0..5 selected closest to threat path)
+#   s6: Target intercept X coordinate
+#   s7: Target intercept Y coordinate
+#   t0-t4: Temporary arithmetic and lead-solver scratch registers
+# ==============================================================================
+
 # =============================================================================
 # File: sw/iron_dome_player.s
-#
 # Iron Dome autonomous fire-control firmware for the in-house RV32IM core.
 # Target: `pipe` 5-stage pipelined CPU @ 100 MHz (rtl/pipeline_5stage/).
 #
