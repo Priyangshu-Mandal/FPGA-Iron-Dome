@@ -17,7 +17,7 @@ module uart_tx #(
   output wire       busy
 );
 
-  localparam CLKS_PER_BIT = CLK_FREQ / BAUD; // 100_000_000 / 115_200 = 868
+  localparam CLKS_PER_BIT = CLK_FREQ / BAUD; // Exact 868 clock cycles per bit (<0.16% baud error)
 
   localparam [1:0]
     S_IDLE  = 2'd0,
