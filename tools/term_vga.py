@@ -114,3 +114,153 @@ def main():
                             "alive": True
                         })
 
+                    elif token == "H":
+                        # Hit event from FPGA
+                        kills += 1
+                        log_event("FPGA -> INTERCEPT HIT (MID-AIR)", "1;32")
+                        if threat:
+                            explosions.append({"x": threat["x"], "y": threat["y"], "age": 0})
+                            threat["alive"] = False
+                        else:
+                            explosions.append({"x": 320.0, "y": 180.0, "age": 0})
+                        interceptors.clear()
+
+                    elif token == "M":
+                        # Miss event from FPGA
+                        misses += 1
+                        log_event("FPGA -> DOME / TURRET BREACH (MISS)", "1;31")
+                        if threat:
+                            threat["alive"] = False
+                        interceptors.clear()
+
+                    elif token == "D":
+                        # Decoy event from FPGA
+                        decoys += 1
+                        log_event("FPGA -> DECOY HARMLESS / IGNORED", "1;34")
+                        if threat:
+                            threat["is_decoy"] = True
+
+                    elif "IRON DOME ONLINE" in token or "==" in token:
+                        log_event(f"FPGA REBOOT -> {token}", "1;36")
+                        kills = 0
+                        misses = 0
+                        decoys = 0
+                else:
+                    line_buf += ch
+
+            # 2. Synchronize on-screen threat representation
+            if threat is None or not threat["alive"]:
+                # When no threat on screen, spawn placeholder trajectory
+                threat = {
+                    "x": 200.0 + ((time.time() * 70) % 240),
+                    "y": 10.0,
+                    "vx": 0.5,
+                    "vy": 3.0,
+                    "alive": True,
+                    "is_decoy": False
+                }
+
+            # Advance on-screen objects
+            if threat and threat["alive"]:
+                threat["x"] += threat["vx"]
+                threat["y"] += threat["vy"]
+                threat["vy"] += GRAVITY
+                if threat["y"] >= GROUND_Y:
+                    threat["alive"] = False
+
+            for inc in interceptors:
+                if inc["alive"]:
+                    inc["x"] += inc["vx"]
+                    inc["y"] += inc["vy"]
+                    inc["vy"] += GRAVITY
+                    if inc["y"] <= 20 or inc["y"] >= GROUND_Y:
+                        inc["alive"] = False
+
+            for exp in explosions:
+                exp["age"] += 1
+            explosions = [e for e in explosions if e["age"] < 8]
+            interceptors = [i for i in interceptors if i["alive"]]
+
+            # 3. Render 80x24 ANSI Screen
+            buf = [[" " for _ in range(vw)] for _ in range(vh)]
+
+            # Draw Ground
+            for c in range(vw):
+                buf[vh - 1][c] = "\033[32m═\033[0m"
+
+            # Draw Dome Ellipse
+            for r in range(9, vh - 1):
+                py = r * (SCREEN_H / vh)
+                for c in range(vw):
+                    px = c * (SCREEN_W / vw)
+                    u_dx = abs(px - 320.0)
+                    u_dy = abs(py - GROUND_Y)
+                    metric = (u_dx / 230.0)**2 + (u_dy / 220.0)**2
+                    if 0.90 <= metric <= 1.08:
+                        buf[r][c] = "\033[36m·\033[0m"
+
+            # Draw Turrets at ground
+            for t in TURRETS:
+                col = t["col"]
+                if 0 <= col < vw:
+                    buf[vh - 1][col] = f"\033[1;33m{t['id']}\033[0m"
+
+            # Draw Interceptors
+            for inc in interceptors:
+                if inc["alive"]:
+                    col = int(inc["x"] * vw / SCREEN_W)
+                    row = int(inc["y"] * vh / SCREEN_H)
+                    if 0 <= col < vw and 0 <= row < vh - 1:
+                        buf[row][col] = "\033[1;36m▲\033[0m"
+
+            # Draw Threat
+            if threat and threat["alive"]:
+                col = int(threat["x"] * vw / SCREEN_W)
+                row = int(threat["y"] * vh / SCREEN_H)
+                if 0 <= col < vw and 0 <= row < vh - 1:
+                    symbol = "\033[90mv\033[0m" if threat.get("is_decoy") else "\033[1;31m▼\033[0m"
+                    buf[row][col] = symbol
+
+            # Draw Explosions
+            for exp in explosions:
+                col = int(exp["x"] * vw / SCREEN_W)
+                row = int(exp["y"] * vh / SCREEN_H)
+                symbol = "\033[1;33m💥\033[0m" if exp["age"] < 4 else "\033[33m*\033[0m"
+                if 0 <= col < vw and 0 <= row < vh - 1:
+                    buf[row][col] = symbol
+
+            # Compute Accuracy %
+            total_dome = kills + misses
+            acc = (kills * 100 // total_dome) if total_dome > 0 else 100
+
+            # Header
+            header = (
+                f"\033[1;37;42m [{status_mode}] \033[0m"
+                f" \033[1;32mKILLS: {kills:03d}\033[0m"
+                f" | \033[1;31mMISS: {misses:02d}\033[0m"
+                f" | \033[1;34mDECOY: {decoys:02d}\033[0m"
+                f" | \033[1;33mACCURACY: {acc:3d}%\033[0m"
+            )
+
+            out = ["\033[H\033[2J", header + "\n"]
+            for row in buf:
+                out.append("".join(row) + "\n")
+            out.append("\033[90m [Turrets: 0..5 at ground | ▼ Threat | ▲ Interceptor | 💥 Intercept | · Dome]\033[0m\n")
+            out.append("\033[1;37m--- REAL-TIME FPGA TELEMETRY LOG ---\033[0m\n")
+            for line in events_log[-3:]:
+                out.append(line + "\n")
+
+            sys.stdout.write("".join(out))
+            sys.stdout.flush()
+            time.sleep(0.033)
+
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sys.stdout.write("\033[?25h\033[0m\n")
+        sys.stdout.flush()
+        if ser:
+            ser.close()
+
+if __name__ == "__main__":
+    main()
