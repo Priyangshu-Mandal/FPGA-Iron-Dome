@@ -7,13 +7,11 @@
 //   Accuracy % = (missiles falling on dome - hit) / (no of missiles falling on dome) * 100
 //              = save / (save + hit) * 100
 // Conservation Law:
-//   Total Missiles = Hit + Save + Ignore
+//   Total Missiles = Hit + Save + Ignore + Active Threats
 //
 // 7-Segment Digit Allocation (AN[7:0]):
-//   AN[7:5]: Accuracy % in BCD (e.g., "100" or " 88")
-//   AN[4]  : Blank separator
-//   AN[3:2]: Total Missiles counter (Tens, Ones)
-//   AN[1:0]: Ignored Missiles counter (Tens, Ones)
+//   AN[7:4]: Active threat count (Thousands, Hundreds, Tens, Ones)
+//   AN[3:0]: Kill score / Interceptions (Thousands, Hundreds, Tens, Ones)
 //
 // LED Allocation (LED[15:0]):
 //   LED[15:12]: Accuracy Tens (BCD)
@@ -49,15 +47,26 @@ module sevseg_led_controller (
       accuracy = scaled_acc / dome_threats;
   end
 
-  // 2. Compute BCD Digits
+  // 2. Compute Active Threats and BCD Digits
+  // Upper 4 digits: Live active threat count
+  // Lower 4 digits: Confirmed kill score
+  wire [15:0] resolved_missiles   = score + miss_count + ignored_count;
+  wire [15:0] active_threat_count = (total_count >= resolved_missiles) ? (total_count - resolved_missiles) : 16'd0;
+  wire [15:0] kill_score          = score;
+
   wire [3:0] acc_ones     = accuracy % 10;
   wire [3:0] acc_tens     = (accuracy / 10) % 10;
   wire [3:0] acc_hundreds = (accuracy >= 100) ? 4'd1 : 4'd0;
 
-  wire [3:0] kill_ones      = score % 10;
-  wire [3:0] kill_tens      = (score / 10) % 10;
-  wire [3:0] kill_hundreds  = (score / 100) % 10;
-  wire [3:0] kill_thousands = (score / 1000) % 10;
+  wire [3:0] kill_ones      = kill_score % 10;
+  wire [3:0] kill_tens      = (kill_score / 10) % 10;
+  wire [3:0] kill_hundreds  = (kill_score / 100) % 10;
+  wire [3:0] kill_thousands = (kill_score / 1000) % 10;
+
+  wire [3:0] threat_ones      = active_threat_count % 10;
+  wire [3:0] threat_tens      = (active_threat_count / 10) % 10;
+  wire [3:0] threat_hundreds  = (active_threat_count / 100) % 10;
+  wire [3:0] threat_thousands = (active_threat_count / 1000) % 10;
 
   // 3. Drive 16 LEDs with BCD nibbles (LED[15:8]: Accuracy BCD, LED[7:0]: Kill Count BCD)
   always @(posedge clk or posedge rst) begin
@@ -72,7 +81,7 @@ module sevseg_led_controller (
   end
 
   // 4. Multiplex 8 Digits of 7-Segment Display (~1 kHz scan)
-  // First 4 Digits (AN[7:4]): Accuracy %
+  // First 4 Digits (AN[7:4]): Active Threat Count
   // Other 4 Digits (AN[3:0]): Kill Count (Score)
   reg [18:0] scan_cnt;
   always @(posedge clk or posedge rst) begin
@@ -85,14 +94,14 @@ module sevseg_led_controller (
 
   always @* begin
     case (digit_sel)
-      3'd0: begin an = 8'b1111_1110; current_nibble = kill_ones;      end // Digit 0: Kill ones
-      3'd1: begin an = 8'b1111_1101; current_nibble = kill_tens;      end // Digit 1: Kill tens
-      3'd2: begin an = 8'b1111_1011; current_nibble = kill_hundreds;  end // Digit 2: Kill hundreds
-      3'd3: begin an = 8'b1111_0111; current_nibble = kill_thousands; end // Digit 3: Kill thousands
-      3'd4: begin an = 8'b1110_1111; current_nibble = acc_ones;       end // Digit 4: Accuracy ones
-      3'd5: begin an = 8'b1101_1111; current_nibble = acc_tens;       end // Digit 5: Accuracy tens
-      3'd6: begin an = 8'b1011_1111; current_nibble = acc_hundreds;   end // Digit 6: Accuracy hundreds
-      3'd7: begin an = 8'b0111_1111; current_nibble = 4'hF;           end // Digit 7: Blank separator
+      3'd0: begin an = 8'b1111_1110; current_nibble = kill_ones;        end // Digit 0: Kill ones
+      3'd1: begin an = 8'b1111_1101; current_nibble = kill_tens;        end // Digit 1: Kill tens
+      3'd2: begin an = 8'b1111_1011; current_nibble = kill_hundreds;    end // Digit 2: Kill hundreds
+      3'd3: begin an = 8'b1111_0111; current_nibble = kill_thousands;   end // Digit 3: Kill thousands
+      3'd4: begin an = 8'b1110_1111; current_nibble = threat_ones;      end // Digit 4: Threat ones
+      3'd5: begin an = 8'b1101_1111; current_nibble = threat_tens;      end // Digit 5: Threat tens
+      3'd6: begin an = 8'b1011_1111; current_nibble = threat_hundreds;  end // Digit 6: Threat hundreds
+      3'd7: begin an = 8'b0111_1111; current_nibble = threat_thousands; end // Digit 7: Threat thousands
     endcase
   end
 
