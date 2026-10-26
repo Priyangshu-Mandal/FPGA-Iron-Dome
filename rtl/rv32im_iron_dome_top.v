@@ -225,6 +225,9 @@ module rv32im_iron_dome_top (
   // ===========================================================================
   // 9. SEVEN-SEGMENT DISPLAY & STATUS LED CONTROLLER
   // ===========================================================================
+  // Slide Switch Debug Mode & Display Mapping:
+  // SW[5:0] dynamically enables/disables defensive batteries 0 through 5.
+  // 7-segment display shows live Interception Accuracy % and Kill Score.
   sevseg_led_controller u_display (
     .clk(clk),
     .rst(sys_rst),
