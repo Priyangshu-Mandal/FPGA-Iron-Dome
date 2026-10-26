@@ -356,6 +356,7 @@ pred_no_dome:
 pred_no_turret:
 
     # ---- ignored? (engine: offscreen(next) or next_y >= GROUND) -------------
+    srai  t2, t2, 2                  # Divide Vx by 4 for closer proximity
     add   a0, t0, t2                 # x_next
     add   a1, t1, t3                 # y_next
     srai  a2, a0, 6
@@ -476,6 +477,7 @@ solve_tau:
 
     # penalty = |y_tau_px - 180|*4 + |cmd_vx_px|*10   (Python: 0.8/2.0 x5)
     srai  a2, a0, 6                  # y_tau in px
+    addi  a2, a2, -8                 # Subtract 8 fixed-point units damping
     addi  a2, a2, -180
     srai  a3, a2, 31                 # abs(...)
     xor   a2, a2, a3
