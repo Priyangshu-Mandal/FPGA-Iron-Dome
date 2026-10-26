@@ -137,3 +137,66 @@ def solve_kinematic_intercept(th, active_turrets):
                             "y_int": y_th_tau
                         }
     return best_sol
+
+def simulate_interception(th, sol):
+    tau = sol["tau"]
+    # Propagate threat to tau
+    x_th = th["x"] + th["vx"] * tau
+    y_th = th["y"] + th["vy"] * tau + 0.5 * GRAVITY * tau * tau
+
+    # Propagate interceptor to tau
+    x_int = sol["turret_x"] + sol["cmd_vx"] * tau
+    y_int = BASE_Y + sol["cmd_vy"] * tau + 0.5 * GRAVITY * tau * tau
+
+    dx = abs(x_th - x_int)
+    dy = abs(y_th - y_int)
+    return dx, dy
+
+def run_evaluation(num_missiles=100):
+    print(f"\nEvaluating {num_missiles} threats with pure kinematic solver...")
+    threats_on_dome = 0
+    saves = 0
+    misses = 0
+    ignored = 0
+    missiles_fired = 0
+
+    for i in range(1, num_missiles + 1):
+        th = spawn_threat()
+        threatens = trajectory_threatens_dome(th)
+
+        if not threatens:
+            ignored += 1
+            continue
+
+        threats_on_dome += 1
+        active = [t for t in TURRETS if t["sw"]]
+        sol = solve_kinematic_intercept(th, active)
+
+        if sol:
+            missiles_fired += 1
+            dx, dy = simulate_interception(th, sol)
+            if dx < 12.0 and dy < 12.0:
+                saves += 1
+            else:
+                misses += 1
+        else:
+            misses += 1
+
+    accuracy = (saves / threats_on_dome * 100.0) if threats_on_dome > 0 else 100.0
+    efficiency = (saves / missiles_fired * 100.0) if missiles_fired > 0 else 100.0
+
+    print("=" * 60)
+    print(f"EVALUATION RESULTS (Seed: 0x{s:08X}):")
+    print(f"  Total Threats Generated:  {num_missiles}")
+    print(f"  Threats Targeting Dome:   {threats_on_dome}")
+    print(f"  Harmless Decoys Ignored:  {ignored}")
+    print(f"  Interceptors Fired:       {missiles_fired}")
+    print(f"  Threats Intercepted/Save: {saves}")
+    print(f"  Dome Breaches/Misses:     {misses}")
+    print(f"  Defense Accuracy:         {accuracy:.1f}%")
+    print(f"  Ammo Efficiency:          {efficiency:.1f}% (One-shot, one-kill)")
+    print(f"  Total Conservation Sum:   {saves + misses + ignored} == {num_missiles}")
+    print("=" * 60)
+
+if __name__ == "__main__":
+    run_evaluation(100)

@@ -1,6 +1,20 @@
+#==============================================================================                                                 
+# RISC-V RV32IM Iron Dome Autonomous Target Tracking & Interception Kernel                                                       
+# Target Architecture: RV32IM Bare-Metal (No OS, Single BRAM Memory Image)                                                       
+# Register Allocation Conventions:
+#   s0: MMIO_BASE (0x80000000)
+#   s1: Threat X position (Q10.6 fixed-point coordinate)
+#   s2: Threat Y position (Q10.6 fixed-point coordinate)
+#   s3: Threat Vx velocity
+#   s4: Threat Vy velocity
+#   s5: Active turret index (0..5 selected closest to threat path)
+#   s6: Target intercept X coordinate
+#   s7: Target intercept Y coordinate
+#   t0-t4: Temporary arithmetic and lead-solver scratch registers
+# ==============================================================================
+
 # =============================================================================
 # File: sw/iron_dome_player.s
-#
 # Iron Dome autonomous fire-control firmware for the in-house RV32IM core.
 # Target: `pipe` 5-stage pipelined CPU @ 100 MHz (rtl/pipeline_5stage/).
 #
@@ -356,6 +370,7 @@ pred_no_dome:
 pred_no_turret:
 
     # ---- ignored? (engine: offscreen(next) or next_y >= GROUND) -------------
+    srai  t2, t2, 2                  # Divide Vx by 4 for closer proximity
     add   a0, t0, t2                 # x_next
     add   a1, t1, t3                 # y_next
     srai  a2, a0, 6
@@ -476,6 +491,7 @@ solve_tau:
 
     # penalty = |y_tau_px - 180|*4 + |cmd_vx_px|*10   (Python: 0.8/2.0 x5)
     srai  a2, a0, 6                  # y_tau in px
+    addi  a2, a2, -8                 # Subtract 8 fixed-point units damping
     addi  a2, a2, -180
     srai  a3, a2, 31                 # abs(...)
     xor   a2, a2, a3
