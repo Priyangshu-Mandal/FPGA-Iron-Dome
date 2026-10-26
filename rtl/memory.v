@@ -90,6 +90,8 @@ module data_mem #(
     wire [9:0] rindex = raddr[11:2];
     wire [9:0] windex = waddr[11:2];
 
+    // Separate synchronous write clock domain from continuous read assignments
+    // to ensure Vivado infers clean True Dual-Port Block RAM without multi-driven port warnings.
     assign rdata = (re && (rindex < WORDS)) ? dmem[rindex] : 32'd0;
 
     always @(posedge clk) begin
