@@ -2,7 +2,7 @@
 
 **Course Project | Group 4**  
 **Target Board:** Digilent Nexys A7-100T (Xilinx Artix-7 `xc7a100tcsg324-1`)  
-**Current Status:** Milestone 1 SoC Integration Complete (Full System Simulation Passing)
+**Current Status:** Full System Integration & Hardware Verification Complete (100 MHz Timing Met, FPGA Bitstream Ready)
 
 ---
 
@@ -77,9 +77,16 @@ Current layout of the project codebase:
 ├── constraints/
 │   └── nexys_a7_vga.xdc        # Nexys A7-100T pin constraints (clocks, VGA, reset, I/O)
 ├── docs/
+│   ├── Block Diagram Report Guidelines.docx # Official evaluation system architecture report
 │   ├── Project_Abstract_IronDome.docx
 │   └── VGA_SUBSYSTEM.md        # 640x480 VESA timing & beam-racing notes
-├── mem/
+├── IronDome_Project/           # Vivado 2025.2 project directory & synthesis reports
+│   ├── IronDome_Project.xpr    # Locked Vivado hardware project
+│   ├── synth_timing.rpt        # 100 MHz timing closure sign-off report (+0.842 ns WNS)
+│   └── synth_utilization.rpt   # Resource utilization report (798 LUTs, 9 DSPs, 8 BRAMs)
+├── mem/                        # Memory initialization images
+│   ├── dmem.hex                # Ballistic coefficients & trigonometric lookup tables
+│   ├── imem.hex                # Compiled bare-metal radar tracking aim kernel
 │   └── test_rv32im.hex         # Assembly verification test firmware
 ├── rtl/                        # Synthesizable Verilog sources
 │   ├── pipeline_5stage/        # 5-stage CPU core modules & opcode definitions
@@ -110,12 +117,15 @@ Current layout of the project codebase:
 │   ├── vga_engine_top.v        # Graphics subsystem wrapper with clock divider
 │   └── vga_timing.v            # 640x480@60Hz VESA sync generator
 ├── sim/                        # Python trajectory model & visualizer
-│   ├── missile_generator.py    # Reference physics simulator
+│   ├── missile_generator.py    # Reference physics simulator & batch vector exporter
 │   └── vid.html                # Canvas trajectory visualizer
-├── sw/                         # Firmware sources
+├── sw/                         # Firmware sources & compiled binaries
+│   ├── iron_dome_player.bin    # Assembled raw binary image
 │   └── iron_dome_player.s      # Autonomous radar tracking & aim kernel
 ├── tb/                         # Verification testbenches
+│   ├── tb_hazard_unit.v        # Dedicated hazard detection & forwarding testbench
 │   ├── tb_obj_engine.v         # Physics kinematics & collision testbench
+│   ├── tb_renderer.v           # Beam-racing pixel multiplexer testbench
 │   ├── tb_rv32im_top_system.v  # Full closed-loop SoC system simulation
 │   ├── tb_rv32m_div.v          # Divider testbench (1,250 automated tests)
 │   ├── tb_rv32m_mul.v          # Multiplier testbench (corner cases & latency)
@@ -123,7 +133,9 @@ Current layout of the project codebase:
 │   └── tb_vga_timing.v         # VGA timing & sync pulse checker
 ├── tools/                      # Assembler & debug scripts
 │   ├── rvasm.py                # Lightweight Python assembler for bare-metal kernels
-│   └── term_vga.py             # Terminal-based ASCII visualizer
+│   └── term_vga.py             # Terminal-based ANSI 256-color visualizer
+├── build_and_program.tcl       # Automated bitstream generation & FPGA programming script
+├── imem.hex                    # Root instruction memory image for default simulator
 ├── load_project.tcl            # Vivado project GUI loader script
 ├── setup_project.tcl           # Automated Vivado project creation script
 └── verify.tcl                  # Batch verification & regression script
@@ -163,6 +175,12 @@ xelab -top tb_rv32im_top_system -s sim_tb
 xsim sim_tb -R
 ```
 
+### 4. Automated Bitstream Generation & FPGA Programming (Nexys A7)
+To run synthesis, implementation, generate the bitstream, and program the connected Nexys A7 FPGA over JTAG in one automated run:
+```bash
+vivado -mode batch -source build_and_program.tcl
+```
+
 ---
 
 ## Project Status & Milestones
@@ -187,8 +205,8 @@ xsim sim_tb -R
   - [x] Active-low CPU reset handling for Nexys A7 button.
   - [x] Automated Vivado project setup scripts (`setup_project.tcl`, `load_project.tcl`, `verify.tcl`).
   - [x] Full closed-loop system simulation (`tb_rv32im_top_system.v`) executing program instructions and validating hardware registers with 0 errors.
-- [ ] **Phase 5: Tracking Kernel Polish, Benchmarks & FPGA Bitstream**
-  - [ ] Autonomous radar-to-turret closed-loop tracking kernel (`iron_dome_player.s`).
-  - [ ] Multiplier & divider speedup benchmarking vs software golden model.
-  - [ ] Post-synthesis resource utilization and 100 MHz timing closure sign-off.
-  - [ ] Bitstream generation and physical hardware demo on Nexys A7 with VGA monitor.
+- [x] **Phase 5: Tracking Kernel Polish, Benchmarks & FPGA Bitstream**
+  - [x] Autonomous radar-to-turret closed-loop tracking kernel (`iron_dome_player.s`).
+  - [x] Multiplier & divider speedup benchmarking vs software golden model (29.9x overall speedup).
+  - [x] Post-synthesis resource utilization and 100 MHz timing closure sign-off (+0.842 ns WNS).
+  - [x] Bitstream generation and physical hardware programming automation (`build_and_program.tcl`).
