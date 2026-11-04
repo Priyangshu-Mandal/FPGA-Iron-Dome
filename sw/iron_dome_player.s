@@ -1,20 +1,6 @@
-#==============================================================================                                                 
-# RISC-V RV32IM Iron Dome Autonomous Target Tracking & Interception Kernel                                                       
-# Target Architecture: RV32IM Bare-Metal (No OS, Single BRAM Memory Image)                                                       
-# Register Allocation Conventions:
-#   s0: MMIO_BASE (0x80000000)
-#   s1: Threat X position (Q10.6 fixed-point coordinate)
-#   s2: Threat Y position (Q10.6 fixed-point coordinate)
-#   s3: Threat Vx velocity
-#   s4: Threat Vy velocity
-#   s5: Active turret index (0..5 selected closest to threat path)
-#   s6: Target intercept X coordinate
-#   s7: Target intercept Y coordinate
-#   t0-t4: Temporary arithmetic and lead-solver scratch registers
-# ==============================================================================
-
 # =============================================================================
 # File: sw/iron_dome_player.s
+#
 # Iron Dome autonomous fire-control firmware for the in-house RV32IM core.
 # Target: `pipe` 5-stage pipelined CPU @ 100 MHz (rtl/pipeline_5stage/).
 #
@@ -73,8 +59,8 @@
     .equ MAX_VX_FP,     384      # hardware cmd_vx clamp (+-6 px/frame)
     .equ GROUND_PX,     472      # ground line
     .equ BREACH_PX,     456      # turret self-defense trigger height
-    .equ BAND_LO_FP,    8960     # 140 << 6, intercept altitude window low
-    .equ BAND_HI_FP,    15040    # 235 << 6, intercept altitude window high
+    .equ BAND_LO_FP,    7680     # 120 << 6, intercept altitude window low
+    .equ BAND_HI_FP,    16640    # 260 << 6, intercept altitude window high
     .equ TAU_MIN,       18       # time-of-flight search range, frames
     .equ TAU_MAX,       64
     .equ ELLIPSE_BOUND, 25603600 # dome ellipse metric bound (obj_engine.v)
@@ -229,6 +215,10 @@ have_solution:
     li    a0, 10
     jal   ra, uart_putc
 
+    # Check if Raid Mode (SW[15] / STATUS bit 31) is active
+    lw    s1, REG_STATUS(s0)
+    bltz  s1, raid_salvo             # bit 31 set -> Raid Mode active -> concurrent salvo firing!
+
 # ---- wait for the engine to resolve the engagement ---------------------------
 wait_resolve:
     lw    s1, REG_STATUS(s0)
@@ -251,6 +241,20 @@ report_done:
     sw    a0, REG_CTRL(s0)
     j     main
 
+# ---- Raid Salvo Handler (SW[15] ON): Fire Turrets in Concurrent Salvo -------
+raid_salvo:
+    andi  a0, s1, ST_HIT | ST_MISS
+    beqz  a0, raid_no_ack
+    li    a0, 2                      # ack pulse
+    sw    a0, REG_CTRL(s0)
+raid_no_ack:
+    # Short delay (~20,000 cycles = 200 us) to allow MMIO registers to settle
+    li    a0, 20000
+raid_delay:
+    addi  a0, a0, -1
+    bnez  a0, raid_delay
+    j     solve_again
+
 # ---- decoy: let it fly out; engine counts it as "ignored" --------------------
 decoy_wait:
     li    a0, 'D'
@@ -259,6 +263,13 @@ decoy_wait:
     jal   ra, uart_putc
     li    a0, 10
     jal   ra, uart_putc
+    lw    s1, REG_STATUS(s0)
+    bgez  s1, decoy_loop             # SW[15] == 0: wait for decoy to finish
+    # In Raid mode (SW[15] == 1): advance past decoy immediately!
+    li    a0, 2                      # ack pulse without hit/miss advances tgt_idx in obj_engine
+    sw    a0, REG_CTRL(s0)
+    j     solve_again
+
 decoy_loop:
     lw    s1, REG_STATUS(s0)
     andi  a0, s1, ST_MISS
@@ -370,15 +381,16 @@ pred_no_dome:
 pred_no_turret:
 
     # ---- ignored? (engine: offscreen(next) or next_y >= GROUND) -------------
-    srai  t2, t2, 2                  # Divide Vx by 4 for closer proximity
     add   a0, t0, t2                 # x_next
     add   a1, t1, t3                 # y_next
     srai  a2, a0, 6
-    bltz  a2, pred_decoy             # px_next < 0
-    li    a3, 639
-    bgt   a2, a3, pred_decoy         # px_next > 639
+    li    a3, -40
+    blt   a2, a3, pred_decoy         # px_next < -40
+    li    a3, 680
+    bgt   a2, a3, pred_decoy         # px_next > 680
     srai  a2, a1, 6
-    bltz  a2, pred_decoy             # py_next < 0 (off top)
+    li    a3, -40
+    blt   a2, a3, pred_decoy         # py_next < -40 (off top)
     li    a3, GROUND_PX
     bge   a2, a3, pred_decoy         # landed short -> harmless
 
@@ -491,7 +503,6 @@ solve_tau:
 
     # penalty = |y_tau_px - 180|*4 + |cmd_vx_px|*10   (Python: 0.8/2.0 x5)
     srai  a2, a0, 6                  # y_tau in px
-    addi  a2, a2, -8                 # Subtract 8 fixed-point units damping
     addi  a2, a2, -180
     srai  a3, a2, 31                 # abs(...)
     xor   a2, a2, a3
