@@ -13,7 +13,7 @@ module tb_vga_timing;
     reg        rst;
     wire [9:0] hc, vc;
     wire       hs, vs, de;
-    wire       frame_tick;
+    wire       frame_tick, pix_en;
 
     // Instantiate Unit Under Test (UUT)
     vga_timing uut (
@@ -24,6 +24,7 @@ module tb_vga_timing;
         .hs         (hs),
         .vs         (vs),
         .de         (de),
+        .pix_en     (pix_en),
         .frame_tick (frame_tick)
     );
 

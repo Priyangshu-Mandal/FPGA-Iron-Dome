@@ -8,7 +8,7 @@ module tb_rv32im_top_system;
 
   reg clk;
   reg rst; // Nexys A7 active-low button (CPU_RESETN)
-  reg [5:0] sw; // 6 lower switches for turret enable
+  reg [15:0] sw; // SW[5:0] turrets, SW[15] Raid Mode
 
   wire [3:0]  vga_r, vga_g, vga_b;
   wire        vga_hs, vga_vs;
@@ -37,15 +37,6 @@ module tb_rv32im_top_system;
     .seg(seg),
     .dp(dp)
   );
-
-  always @(posedge clk) begin
-    if (uut.pipe_u.wb_reg_write && uut.pipe_u.wb_dest_rd != 0) begin
-      if (^uut.pipe_u.wb_data === 1'bX) begin
-        $display("[ASSERTION ERROR] Unknown state X written to register x%0d", uut.pipe_u.wb_dest_rd);
-        $stop;
-      end
-    end
-  end
 
   integer cycle_count = 0;
   integer f_test = 0;

@@ -9,8 +9,10 @@
 module tb_renderer;
 
   reg  [9:0] hc, vc;
-  reg  [5:0] sw;
+  reg  [15:0] sw;
   reg  signed [16:0] thr_x, thr_y;
+  reg  signed [16:0] thr1_x, thr1_y, thr2_x, thr2_y, thr3_x, thr3_y, thr4_x, thr4_y;
+  reg  [4:0] t_alive;
   reg  signed [16:0] int0_x, int0_y;
   reg  signed [16:0] int1_x, int1_y;
   reg  signed [16:0] int2_x, int2_y;
@@ -19,6 +21,10 @@ module tb_renderer;
   reg  signed [16:0] int5_x, int5_y;
   reg        thr_alive;
   reg  [5:0] int_alive;
+  reg        particle_on;
+  reg  [11:0] particle_color;
+  reg  signed [16:0] exp_x, exp_y;
+  reg  [4:0] exp_timer;
   wire [11:0] color;
 
   // Instantiate beam-racing renderer
@@ -26,6 +32,11 @@ module tb_renderer;
     .hc(hc), .vc(vc),
     .sw(sw),
     .thr_x(thr_x), .thr_y(thr_y),
+    .thr1_x(thr1_x), .thr1_y(thr1_y),
+    .thr2_x(thr2_x), .thr2_y(thr2_y),
+    .thr3_x(thr3_x), .thr3_y(thr3_y),
+    .thr4_x(thr4_x), .thr4_y(thr4_y),
+    .t_alive(t_alive),
     .int0_x(int0_x), .int0_y(int0_y),
     .int1_x(int1_x), .int1_y(int1_y),
     .int2_x(int2_x), .int2_y(int2_y),
@@ -34,6 +45,10 @@ module tb_renderer;
     .int5_x(int5_x), .int5_y(int5_y),
     .thr_alive(thr_alive),
     .int_alive(int_alive),
+    .particle_on(particle_on),
+    .particle_color(particle_color),
+    .exp_x(exp_x), .exp_y(exp_y),
+    .exp_timer(exp_timer),
     .color(color)
   );
 
@@ -44,16 +59,25 @@ module tb_renderer;
 
     // Default inputs
     hc = 10'd0; vc = 10'd0;
-    sw = 6'b111111;
+    sw = 16'h003F;
     thr_alive = 1'b0;
+    t_alive = 5'b0;
     int_alive = 6'b000000;
+    particle_on = 1'b0;
+    particle_color = 12'h000;
     thr_x = 17'sd0; thr_y = 17'sd0;
+    thr1_x = 17'sd0; thr1_y = 17'sd0;
+    thr2_x = 17'sd0; thr2_y = 17'sd0;
+    thr3_x = 17'sd0; thr3_y = 17'sd0;
+    thr4_x = 17'sd0; thr4_y = 17'sd0;
     int0_x = 17'sd0; int0_y = 17'sd0;
     int1_x = 17'sd0; int1_y = 17'sd0;
     int2_x = 17'sd0; int2_y = 17'sd0;
     int3_x = 17'sd0; int3_y = 17'sd0;
     int4_x = 17'sd0; int4_y = 17'sd0;
     int5_x = 17'sd0; int5_y = 17'sd0;
+    exp_x = 17'sd0;  exp_y = 17'sd0;
+    exp_timer = 5'd0;
 
     #10;
 
@@ -78,28 +102,31 @@ module tb_renderer;
     end
 
     // Test 3: Threat Missile Bounding Box Priority over Sky
-    // Place threat at pixel (200, 150) in Q10.6 format: 200 << 6 = 12800, 150 << 6 = 9600
-    thr_x = 17'sd12800;
-    thr_y = 17'sd9600;
+    thr_x = 17'sd12800; // 200 << 6
+    thr_y = 17'sd9600;  // 150 << 6
     thr_alive = 1'b1;
     hc = 10'd200; vc = 10'd150;
     #10;
-    if (color == 12'h012) begin
+    if (color != 12'hF22 && color != 12'hFFA) begin
       $display("[FAIL] Threat missile not rendered on pixel (200, 150)!");
       err_count = err_count + 1;
     end else begin
       $display("[PASS] Threat missile sprite rendered with color 0x%03h", color);
     end
 
-    // Test 4: Threat deactivated (thr_alive = 0) reverts to sky background
+    // Test 4: Particle Layer rendering (shrapnel / smoke over sky)
     thr_alive = 1'b0;
+    hc = 10'd250; vc = 10'd180;
+    particle_on = 1'b1;
+    particle_color = 12'hF70; // Orange explosion debris
     #10;
-    if (color != 12'h012) begin
-      $display("[FAIL] Inactive threat pixel did not revert to background!");
+    if (color != 12'hF70) begin
+      $display("[FAIL] Particle color mismatch: exp=0xF70, got=0x%03h", color);
       err_count = err_count + 1;
     end else begin
-      $display("[PASS] Inactive threat successfully cleared back to sky background.");
+      $display("[PASS] Hardware particle layer rendered with color 0x%03h", color);
     end
+    particle_on = 1'b0;
 
     // Test 5: Interceptor 0 rendering priority
     int0_x = 17'sd19200; // 300 << 6
@@ -107,11 +134,24 @@ module tb_renderer;
     int_alive = 6'b000001;
     hc = 10'd300; vc = 10'd200;
     #10;
-    if (color == 12'h012) begin
+    if (color != 12'h2FF && color != 12'hFFF) begin
       $display("[FAIL] Interceptor rocket 0 not visible on beam trace!");
       err_count = err_count + 1;
     end else begin
       $display("[PASS] Interceptor rocket 0 sprite rendered with color 0x%03h", color);
+    end
+
+    // Test 6: Explosion Debris & Fireball Sprite rendering
+    exp_x = 17'sd12800; // 200 << 6
+    exp_y = 17'sd9600;  // 150 << 6
+    exp_timer = 5'd20;  // active explosion
+    hc = 10'd200; vc = 10'd150;
+    #10;
+    if (color == 12'h012) begin
+      $display("[FAIL] Explosion sprite not visible at center pixel (200, 150)!");
+      err_count = err_count + 1;
+    end else begin
+      $display("[PASS] Explosion fireball sprite verified with color 0x%03h", color);
     end
 
     // Final Summary

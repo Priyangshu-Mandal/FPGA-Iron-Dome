@@ -15,7 +15,7 @@ module tb_obj_engine;
     reg         rst;
     reg         frame_tick;
     reg  [31:0] lfsr;
-    reg  [5:0]  sw;
+    reg  [15:0] sw;
     reg         launch;
     reg         ack;
     reg  [2:0]  turret_sel;
@@ -38,6 +38,10 @@ module tb_obj_engine;
     wire [15:0] total_count, ignored_count, miss_count;
     wire [5:0]  cooldown_active;
     wire        cooldown_any_active;
+    wire [4:0]  t_alive;
+    wire signed [16:0] t0_x, t0_y, t1_x, t1_y, t2_x, t2_y, t3_x, t3_y, t4_x, t4_y;
+    wire signed [16:0] exp_x, exp_y;
+    wire [4:0]  exp_timer;
 
     // Instantiate Unit Under Test (UUT)
     obj_engine uut (
@@ -56,6 +60,10 @@ module tb_obj_engine;
         .thr_vx              (thr_vx),
         .thr_vy              (thr_vy),
         .thr_alive           (thr_alive),
+        .t_alive             (t_alive),
+        .t0_x(t0_x), .t0_y(t0_y), .t1_x(t1_x), .t1_y(t1_y),
+        .t2_x(t2_x), .t2_y(t2_y), .t3_x(t3_x), .t3_y(t3_y),
+        .t4_x(t4_x), .t4_y(t4_y),
         .int_alive           (int_alive),
         .int_any_alive       (int_any_alive),
         .int0_x              (int0_x),
@@ -78,7 +86,10 @@ module tb_obj_engine;
         .ignored_count       (ignored_count),
         .miss_count          (miss_count),
         .cooldown_active     (cooldown_active),
-        .cooldown_any_active (cooldown_any_active)
+        .cooldown_any_active (cooldown_any_active),
+        .exp_x               (exp_x),
+        .exp_y               (exp_y),
+        .exp_timer           (exp_timer)
     );
 
     // 100 MHz clock (10 ns period)
