@@ -48,6 +48,15 @@
     .equ REG_FRAME,  0x20   # R: 60 Hz frame counter
     .equ REG_UART,   0x2C   # W: UART TX byte (auto-start); R: bit0 = busy
 
+# ---- Hardware Accelerators (0x40 - 0x58); see rtl/dome_mmio.v --------------
+    .equ REG_ACCEL_CTRL, 0x40 # R: bit7 ready, bit2 is_threat | W: bit3 auto_en
+    .equ REG_PRED_X,     0x44 # R: predicted impact X (Q10.6)
+    .equ REG_PRED_TAU,   0x48 # R: predicted time-to-impact tau (frames)
+    .equ REG_DISP_RES,   0x4C # R: [2:0] best_turret, bit3 avail
+    .equ REG_SOLVED_VX,  0x50 # R: CORDIC solved launch VX (Q10.6)
+    .equ REG_SOLVED_VY,  0x54 # R: CORDIC solved launch VY (Q10.6)
+    .equ REG_TELEMETRY,  0x58 # R: [31:16] dist, [15:0] angle
+
 # ---- STATUS bit masks -------------------------------------------------------
     .equ ST_ALIVE,   1      # thr_alive
     .equ ST_HIT,     4      # interception happened (latched until ack)
@@ -176,8 +185,8 @@ solve_again:
     jal   ra, read_sensors           # -> s2..s6
 
 # ---- decide: threatening missile or harmless decoy? --------------------------
-    jal   ra, predict                # a0 = 1 threatens / 0 decoy
-    beqz  a0, decoy_wait
+    jal   ra, predict                # a0 = 1 threatens / 0 decoy (software golden model)
+    beqz  a0, decoy_wait             # Verified decoy -> let it land harmlessly
 
 # ---- search (turret, tau) for a launch solution ------------------------------
     jal   ra, solve                  # a0 = 1 found / 0 none (s8..s11 filled)

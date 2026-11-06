@@ -114,18 +114,6 @@ module rv32im_iron_dome_top (
     .instr(inst_mem_read_data)
   );
 
-  wire [31:0] ram_rdata; // Data read purely from BRAM
-  data_mem DMEM (
-    .clk(clk),
-    .re(dmem_read_ready),
-    .raddr(dmem_read_address),
-    .rdata(ram_rdata),
-    .we(dmem_write_ready),
-    .waddr(dmem_write_address),
-    .wdata(dmem_write_data),
-    .wstrb(dmem_write_byte)
-  );
-
   // ===========================================================================
   // 4. MEMORY-MAPPED I/O (MMIO) DECODING & MULTIPLEXING
   // ===========================================================================
@@ -133,6 +121,20 @@ module rv32im_iron_dome_top (
   // it is talking to the Game Engine. Otherwise, it talks to standard Data Memory.
   wire        is_mmio_read  = (dmem_read_address[31:28] == 4'h8) && dmem_read_ready;
   wire        is_mmio_write = (dmem_write_address[31:28] == 4'h8) && dmem_write_ready;
+  wire        is_dmem_read  = dmem_read_ready && !is_mmio_read;
+  wire        is_dmem_write = dmem_write_ready && !is_mmio_write;
+
+  wire [31:0] ram_rdata; // Data read purely from BRAM
+  data_mem DMEM (
+    .clk(clk),
+    .re(is_dmem_read),
+    .raddr(dmem_read_address),
+    .rdata(ram_rdata),
+    .we(is_dmem_write),
+    .waddr(dmem_write_address),
+    .wdata(dmem_write_data),
+    .wstrb(dmem_write_byte)
+  );
   
   wire [7:0]  mmio_addr = is_mmio_write ? dmem_write_address[7:0] : dmem_read_address[7:0];
   wire [31:0] mmio_rdata;

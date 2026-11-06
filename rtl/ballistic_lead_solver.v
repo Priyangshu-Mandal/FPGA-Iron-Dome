@@ -33,8 +33,8 @@
 
 module ballistic_lead_solver #(
   parameter signed [16:0] GROUND_Y   = 17'sd30208, // 472 << 6
-  parameter signed [16:0] DOME_X_MIN = 17'sd5760,  //  90 << 6
-  parameter signed [16:0] DOME_X_MAX = 17'sd35200  // 550 << 6
+  parameter signed [16:0] DOME_X_MIN = 17'sd960,   //  15 << 6 (covers Turret 0 perimeter + flank drift)
+  parameter signed [16:0] DOME_X_MAX = 17'sd40000  // 625 << 6 (covers Turret 5 perimeter + flank drift)
 )(
   input wire        clk,
   input wire        rst,

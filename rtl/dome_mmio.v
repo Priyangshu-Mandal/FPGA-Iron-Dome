@@ -206,10 +206,10 @@ module dome_mmio (
     .rst(rst),
     .start(cordic_start),
     .target_x((override_target_x != 17'sd0) ? override_target_x : bip_x_impact),
-    .target_y(17'sd30208), // Ground plane (472 << 6)
+    .target_y(17'sd11520), // Mid-air intercept altitude (180 px << 6 = 11520)
     .turret_x(sel_turret_x),
     .turret_y(17'sd29696), // Turret base (464 << 6)
-    .tau((override_tau != 16'd0) ? override_tau : bip_tau_impact),
+    .tau((override_tau != 16'd0) ? override_tau : ((bip_tau_impact > 16'd20) ? (bip_tau_impact >> 1) : 16'd30)),
     .thr_vx(thr_vx),
     .thr_vy(thr_vy),
     .busy(cordic_busy),

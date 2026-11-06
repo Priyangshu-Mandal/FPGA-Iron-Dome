@@ -10,12 +10,16 @@ import os
 import shutil
 import struct
 import subprocess
+import tempfile
 
 def find_tool(name):
     # Check PATH first
     p = shutil.which(name)
     if p:
         return p
+    p_exe = shutil.which(f"{name}.exe")
+    if p_exe:
+        return p_exe
     # Check default Xilinx / HARDWARE location
     hw_bin = f"/home/sqv/HARDWARE/2026.1/gnu/riscv/lin/bin/{name}"
     if os.path.isfile(hw_bin) and os.access(hw_bin, os.X_OK):
@@ -31,16 +35,17 @@ def main():
     hex_file = sys.argv[2]
     word_count = int(sys.argv[3]) if len(sys.argv) > 3 else 1024
 
-    as_bin = find_tool("riscv64-unknown-elf-as") or find_tool("riscv32-unknown-elf-as")
-    ld_bin = find_tool("riscv64-unknown-elf-ld") or find_tool("riscv32-unknown-elf-ld")
-    objcopy_bin = find_tool("riscv64-unknown-elf-objcopy") or find_tool("riscv32-unknown-elf-objcopy")
+    as_bin = find_tool("riscv64-unknown-elf-as") or find_tool("riscv32-unknown-elf-as") or find_tool("riscv-none-elf-as")
+    ld_bin = find_tool("riscv64-unknown-elf-ld") or find_tool("riscv32-unknown-elf-ld") or find_tool("riscv-none-elf-ld")
+    objcopy_bin = find_tool("riscv64-unknown-elf-objcopy") or find_tool("riscv32-unknown-elf-objcopy") or find_tool("riscv-none-elf-objcopy")
 
     if not as_bin or not ld_bin or not objcopy_bin:
         sys.exit("Error: RISC-V GNU toolchain (as, ld, objcopy) not found in PATH or /home/sqv/HARDWARE/2026.1/gnu/riscv/lin/bin.")
 
-    obj_file = "/tmp/rvasm_temp.o"
-    elf_file = "/tmp/rvasm_temp.elf"
-    bin_file = "/tmp/rvasm_temp.bin"
+    temp_dir = tempfile.gettempdir()
+    obj_file = os.path.join(temp_dir, "rvasm_temp.o")
+    elf_file = os.path.join(temp_dir, "rvasm_temp.elf")
+    bin_file = os.path.join(temp_dir, "rvasm_temp.bin")
 
     try:
         # 1. Assemble

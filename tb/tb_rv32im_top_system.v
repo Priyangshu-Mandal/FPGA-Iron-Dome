@@ -86,6 +86,8 @@ module tb_rv32im_top_system;
     $display("x7 (ADDI x6 + 1)   : exp=22,  got=%0d", uut.pipe_u.u_decode.regs[7]);
     $display("x8 (LUI 0x80000)   : exp=0x80000000, got=0x%08h", uut.pipe_u.u_decode.regs[8]);
     $display("MMIO Seed Loaded   : exp=10,  got=%0d", uut.u_mmio.seed);
+    $display("DMEM[0] (RAM Store): exp=21,  got=%0d", uut.DMEM.dmem[0]);
+    $display("DMEM[1] (MMIO Isol): exp=0,   got=%0d", uut.DMEM.dmem[1]);
     $display("x9 (MMIO Status)   : got=0x%08h", uut.pipe_u.u_decode.regs[9]);
     $display("VGA Timing Sync    : hs=%0b, vs=%0b", vga_hs, vga_vs);
     $display("================================================================================");
@@ -97,7 +99,9 @@ module tb_rv32im_top_system;
         uut.pipe_u.u_decode.regs[5] == 21  &&
         uut.pipe_u.u_decode.regs[6] == 21  &&
         uut.pipe_u.u_decode.regs[7] == 22  &&
-        uut.u_mmio.seed == 10) begin
+        uut.u_mmio.seed == 10 &&
+        uut.DMEM.dmem[0] == 21 &&
+        uut.DMEM.dmem[1] == 0) begin
       $display(">>> ALL TOP-LEVEL PROCESSOR & HARDWARE SUBSYSTEM CHECKS PASSED <<<");
     end else begin
       $display(">>> VERIFICATION FAILED: ARCHITECTURAL STATE MISMATCH <<<");
